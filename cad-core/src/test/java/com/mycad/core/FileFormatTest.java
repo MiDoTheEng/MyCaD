@@ -115,18 +115,20 @@ public class FileFormatTest {
         assertFalse(h.visible);
         assertTrue(h.locked);
         assertEquals(0.5, h.lineweight, 1e-12);
-        assertEquals(Integer.valueOf(1), r.report.skipped.get("HATCH"));
-        assertEquals(Integer.valueOf(2), r.report.skipped.get("INSERT"));
-        assertTrue(r.report.summary().contains("INSERT: 2"));
+        assertEquals(Integer.valueOf(1), r.report.skipped.get("HATCH (no boundary)"));
+        assertEquals(Integer.valueOf(2), r.report.skipped.get("INSERT of missing block"));
+        assertTrue(r.report.summary().contains("INSERT of missing block: 2"));
         List<Entity> l = new ArrayList<>(d.all());
-        assertEquals(3, l.size());
+        assertEquals(4, l.size());
         assertEquals(25, l.get(0).area(), 1e-12); // triangle 10 x 5
         Entities.Arc arc = (Entities.Arc) l.get(1);
         assertEquals(10, arc.r, 1e-9);
         assertEquals(10, arc.c.x, 1e-9);
         assertEquals(0, arc.c.y, 1e-9);
         assertEquals(-10, arc.bounds().minY, 1e-9); // CCW from (0,0) to (20,0) goes below
-        assertEquals("CHW SUPPLY", ((Entities.Text) l.get(2)).text);
+        assertEquals("CHW", ((Entities.Text) l.get(2)).text);       // MTEXT \P → two lines
+        assertEquals("SUPPLY", ((Entities.Text) l.get(3)).text);
+        assertTrue(((Entities.Text) l.get(3)).p.y < ((Entities.Text) l.get(2)).p.y);
     }
 
     @Test public void binaryDxfIsRefusedClearly() {
