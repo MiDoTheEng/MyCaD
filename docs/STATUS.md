@@ -7,9 +7,9 @@ Status categories: **Tested** = implemented and covered by automated tests ·
 A button existing does not make a feature done. Ribbon tabs for future modules show a notice
 instead of fake tools.
 
-Last update: v0.2.0 — DWF/DWFx import and review tools brought forward (user priority).
+Last update: v0.3.0 — editing tools, dimensions, grip editing, press-drag drawing.
 
-## CAD engine (`cad-core`, 55 JUnit tests in total)
+## CAD engine (`cad-core`, 66 JUnit tests in total)
 
 | Feature | Status | Notes |
 |---|---|---|
@@ -21,9 +21,17 @@ Last update: v0.2.0 — DWF/DWFx import and review tools brought forward (user p
 | POLYGON (inscribed, by radius or point) | Tested | Circumscribed: Not yet |
 | POINT | Impl. | |
 | TEXT (single line, height, rotation) | Tested | Fonts/styles: Not yet |
-| MTEXT, ELLIPSE, SPLINE, HATCH, DIMENSION, LEADER, BLOCK, INSERT, RAY, XLINE | Not yet | Phase 3 |
+| MTEXT, ELLIPSE, SPLINE, HATCH, BLOCK, INSERT, RAY, XLINE | Not yet | |
 | MOVE, COPY (multiple), ROTATE, SCALE, MIRROR (keep/erase source), ERASE | Tested | Pick-first and pick-after selection |
-| STRETCH, TRIM, EXTEND, OFFSET, FILLET, CHAMFER, ARRAY, EXPLODE, JOIN, BREAK, ALIGN, MATCHPROP, GROUP | Not yet | Phase 3 |
+| TRIM (quick mode: all objects are cutting edges; lines, arcs, circles, polylines) | Tested | |
+| EXTEND (lines, arcs, open polyline ends) | Tested | |
+| OFFSET (lines, circles, arcs, polylines incl. closed, mitred corners) | Tested | Polyline arcs not supported (no bulges yet) |
+| FILLET / CHAMFER (two lines; radius 0 = sharp corner) | Tested | Polylines/arcs: Not yet |
+| BREAK (two points / closed curves), JOIN (lines + open polylines → polyline), EXPLODE (polyline, cloud, leader, dimension) | Tested | |
+| STRETCH (crossing window), ARRAYRECT, ARRAYPOLAR | Tested | Arrays are not associative |
+| DIMLINEAR (auto horizontal/vertical), DIMALIGNED, DIMRADIUS, DIMDIAMETER | Tested | Live value, text override with <>; dimension styles: Not yet; angular: Not yet |
+| Grip editing (drag grips: line ends/mid, vertices, circle centre/radius, arc ends/radius/centre, dimension points) | Tested (core) / Impl. (UI) | |
+| ALIGN, MATCHPROP, GROUP, ELLIPSE, SPLINE, HATCH, MTEXT, BLOCK/INSERT | Not yet | |
 | DIST (distance, angle, ΔX/ΔY) | Tested | |
 | AREA (points or object; mm² and m², perimeter) | Tested | |
 | CALIBRATE (scale whole drawing from a known dimension) | Tested | |
@@ -46,7 +54,8 @@ Last update: v0.2.0 — DWF/DWFx import and review tools brought forward (user p
 | Autosave + session recovery | Impl. | Needs device testing |
 | DXF import (LINE, CIRCLE, ARC, LWPOLYLINE, POLYLINE 2D, POINT, TEXT, MTEXT→TEXT, layers, colours incl. true colour, lineweights, units) | Tested | With compatibility report |
 | DXF import: polyline arc segments | Tested | Split into LINE + ARC (reported) |
-| DXF import: INSERT/blocks, DIMENSION, HATCH, SPLINE, ELLIPSE, LEADER … | Not yet | Counted in the report, never silently lost |
+| DXF import: linear/aligned/radius/diameter DIMENSION | Tested | Re-measured; default text size (styles not read) |
+| DXF import: INSERT/blocks, angular dims, HATCH, SPLINE, ELLIPSE, LEADER … | Not yet | Counted in the report, never silently lost |
 | DXF import: binary DXF | Not yet | Refused with a clear message |
 | DXF export (R12 ASCII) | Tested | ACI colours only, no lineweights (R12 limits, reported) |
 | DXF export R2000+ | Not yet | Phase 4 |
@@ -65,11 +74,12 @@ Last update: v0.2.0 — DWF/DWFx import and review tools brought forward (user p
 | Feature | Status | Notes |
 |---|---|---|
 | Dark professional shell: ribbon, tool palette, properties, layers, command line, status bar | Impl. | Text buttons; icon set not yet |
-| Drawing tabs (multiple drawings) | Impl. | Long-press a tab to close |
+| Drawing tabs with ✕ close button; New / Open / Save always in the top bar (long-press Save = Save As) | Impl. | |
+| Press-drag-lift drawing (stylus, finger, mouse); tap-tap still works | Impl. | Needs device feedback |
 | Pan / pinch zoom, mouse wheel, middle-drag pan, right-click Enter | Impl. | |
-| Offset aiming cursor for fingers, hover crosshair for stylus/mouse | Impl. | |
+| Hover crosshair for stylus/mouse; no snap while picking objects (TRIM, OFFSET …) | Impl. | Offset finger cursor removed in favour of drag-to-draw |
 | Snap markers + labels, polar/ortho tracking line | Impl. | |
-| Selection highlight + grips (display) | Impl. | Grip editing: Not yet |
+| Selection highlight + draggable grips with snapping | Impl. | |
 | Properties panel (layer, colour, geometry, editable radius / text) | Impl. | |
 | Layer manager (+ starter MEP layer set) | Impl. | |
 | Keyboard shortcuts | Impl. | |
@@ -87,7 +97,7 @@ Last update: v0.2.0 — DWF/DWFx import and review tools brought forward (user p
 
 ## Tests executed
 
-* `cad-core`: 55 JUnit tests — geometry, snapping, commands, undo/redo, spatial index, layers,
+* `cad-core`: 66 JUnit tests — geometry, snapping, commands, undo/redo, spatial index, layers,
   units, native format, DXF read/write, DWF 6 / DWFx / classic DWF import (synthetic files built
   from the published formats), review commands. All passing locally (JDK) and in GitHub Actions.
 * Real-file check: the user's `a-rcp1.dwf` (DWF V00.24, WHIP LZ compressed) is correctly detected
