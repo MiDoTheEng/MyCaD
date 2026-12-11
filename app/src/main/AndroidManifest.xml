@@ -34,6 +34,9 @@
                 <data android:mimeType="application/x-dwf" />
                 <data android:mimeType="drawing/x-dwf" />
                 <data android:mimeType="image/vnd.dwf" />
+                <data android:mimeType="application/acad" />
+                <data android:mimeType="image/vnd.dwg" />
+                <data android:mimeType="application/octet-stream" />
             </intent-filter>
         </activity>
     </application>

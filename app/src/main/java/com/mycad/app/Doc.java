@@ -10,7 +10,8 @@ final class Doc {
     final String key;              // stable id used for the autosave file name
     final CommandProcessor proc;
     String name;
-    File file;                      // null until saved
+    File file;                      // legacy private file (v0.1–0.3), null otherwise
+    android.net.Uri uri;            // Documents/MyCaD/<name>.mycad once saved
     long savedRevision;
     long autosavedRevision;
 
@@ -20,6 +21,7 @@ final class Doc {
     Doc(String key, Drawing d, String name) {
         this.key = key;
         this.proc = new CommandProcessor(d);
+        this.proc.repeatDraw = true;     // keep drawing the same shape until Stop
         this.name = name;
         this.savedRevision = d.revision();
         this.autosavedRevision = d.revision();

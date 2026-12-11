@@ -75,6 +75,18 @@ final class Ui {
         return b;
     }
 
+    /** Tool button with a drawn icon: beside the label (ribbon) or above it (palette). */
+    static TextView iconButton(Context c, String text, String icon, boolean iconOnTop, View.OnClickListener l) {
+        TextView b = button(c, text, l);
+        if (icon != null && Icons.has(icon)) {
+            Icons d = new Icons(icon, dp(c, iconOnTop ? 26 : 20));
+            if (iconOnTop) b.setCompoundDrawablesWithIntrinsicBounds(null, d, null, null);
+            else b.setCompoundDrawablesWithIntrinsicBounds(d, null, null, null);
+            b.setCompoundDrawablePadding(dp(c, iconOnTop ? 2 : 6));
+        }
+        return b;
+    }
+
     static LinearLayout.LayoutParams wrap(Context c, int marginDp) {
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         int m = dp(c, marginDp);

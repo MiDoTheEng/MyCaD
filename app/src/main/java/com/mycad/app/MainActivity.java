@@ -141,9 +141,9 @@ public class MainActivity extends Activity implements CadView.Host, CommandProce
         tabsRow = Ui.row(this);
         tabsScroll.addView(tabsRow);
         top.addView(tabsScroll, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        top.addView(Ui.button(this, "+ New", v -> newDrawing()), Ui.wrap(this, 3));
-        top.addView(Ui.button(this, "Open", v -> openDialog()), Ui.wrap(this, 3));
-        TextView saveBtn = Ui.button(this, "💾 Save", v -> save(cur, false));
+        top.addView(Ui.iconButton(this, "New", "NEW", false, v -> newDrawing()), Ui.wrap(this, 3));
+        top.addView(Ui.iconButton(this, "Open", "OPEN", false, v -> openDialog()), Ui.wrap(this, 3));
+        TextView saveBtn = Ui.iconButton(this, "Save", "SAVE", false, v -> save(cur, false));
         saveBtn.setOnLongClickListener(v -> { save(cur, true); return true; });
         top.addView(saveBtn, Ui.wrap(this, 3));
         root.addView(top);
@@ -237,7 +237,7 @@ public class MainActivity extends Activity implements CadView.Host, CommandProce
         });
         inRow.addView(cmdInput, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         inRow.addView(Ui.button(this, "Enter ↵", v -> submitInput()), Ui.wrap(this, 3));
-        inRow.addView(Ui.button(this, "Esc", v -> { cmdInput.setText(""); cur.proc.escape(); afterAction(); }), Ui.wrap(this, 3));
+        inRow.addView(Ui.iconButton(this, "Stop", "STOP", false, v -> { cmdInput.setText(""); cur.proc.stop(); afterAction(); }), Ui.wrap(this, 3));
         cmd.addView(inRow);
         root.addView(cmd);
 
@@ -263,7 +263,7 @@ public class MainActivity extends Activity implements CadView.Host, CommandProce
         unitsView.setPadding(Ui.dp(this, 9), Ui.dp(this, 4), Ui.dp(this, 9), Ui.dp(this, 4));
         unitsView.setOnClickListener(v -> unitsDialog());
         status.addView(unitsView);
-        status.addView(Ui.button(this, "Zoom Extents", v -> view.zoomExtents()), Ui.wrap(this, 2));
+        status.addView(Ui.iconButton(this, "Zoom Extents", "ZOOMEXT", false, v -> view.zoomExtents()), Ui.wrap(this, 2));
         root.addView(status);
 
         setContentView(root);
@@ -287,9 +287,9 @@ public class MainActivity extends Activity implements CadView.Host, CommandProce
                 leftPalette.addView(sep, lp);
                 continue;
             }
-            TextView b = Ui.button(this, t[0], v -> runCommand(t[1]));
-            b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-            b.setPadding(Ui.dp(this, 2), Ui.dp(this, 10), Ui.dp(this, 2), Ui.dp(this, 10));
+            TextView b = Ui.iconButton(this, t[0], t[1], true, v -> runCommand(t[1]));
+            b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+            b.setPadding(Ui.dp(this, 2), Ui.dp(this, 6), Ui.dp(this, 2), Ui.dp(this, 6));
             leftPalette.addView(b, Ui.matchWidth(this, 2));
         }
     }
@@ -307,7 +307,7 @@ public class MainActivity extends Activity implements CadView.Host, CommandProce
         ribbonPanel.addView(g, Ui.wrap(this, 3));
     }
 
-    private TextView cmdBtn(String label, String cmd) { return Ui.button(this, label, v -> runCommand(cmd)); }
+    private TextView cmdBtn(String label, String cmd) { return Ui.iconButton(this, label, cmd, false, v -> runCommand(cmd)); }
 
     private void info(String title, String text) {
         LinearLayout g = Ui.column(this);
@@ -338,8 +338,8 @@ public class MainActivity extends Activity implements CadView.Host, CommandProce
                         cmdBtn("Fillet", "FILLET"), cmdBtn("Chamfer", "CHAMFER"), cmdBtn("Break", "BREAK"),
                         cmdBtn("Join", "JOIN"), cmdBtn("Explode", "EXPLODE"));
                 group("Array", cmdBtn("Rectangular", "ARRAYRECT"), cmdBtn("Polar", "ARRAYPOLAR"));
-                group("Edit", Ui.button(this, "Undo", v -> { cur.proc.doUndo(); afterAction(); }),
-                        Ui.button(this, "Redo", v -> { cur.proc.doRedo(); afterAction(); }));
+                group("Edit", Ui.iconButton(this, "Undo", "UNDO", false, v -> { cur.proc.doUndo(); afterAction(); }),
+                        Ui.iconButton(this, "Redo", "REDO", false, v -> { cur.proc.doRedo(); afterAction(); }));
                 group("Select", Ui.button(this, "All", v -> { cur.proc.selectAll(); afterAction(); }),
                         Ui.button(this, "None", v -> { cur.proc.selection.clear(); cur.proc.selRev++; afterAction(); }));
                 break;
@@ -367,19 +367,20 @@ public class MainActivity extends Activity implements CadView.Host, CommandProce
                 info("Firefighting module — Phase 7", "Sprinkler layout, FHC, pumps, valves, hydraulic calcs\nwith stated assumptions. Not built yet.");
                 break;
             case "DWF":
-                group("Open", Ui.button(this, "Open DWF / DWFx", v -> pickFile()));
+                group("Open", Ui.iconButton(this, "Open DWF / DWFx", "DWF", false, v -> pickFile()));
                 group("Scale & measure", cmdBtn("Calibrate", "CALIBRATE"), cmdBtn("Distance", "DIST"), cmdBtn("Area", "AREA"));
                 group("Markup", cmdBtn("Rev. cloud", "REVCLOUD"), cmdBtn("Leader + note", "LEADER"), cmdBtn("Text", "TEXT"));
                 group("Sheet layers", Ui.button(this, "Lock / unlock", v -> toggleDwfLayers(true)),
                         Ui.button(this, "Show / hide", v -> toggleDwfLayers(false)));
-                group("Output", Ui.button(this, "Export PDF", v -> exportPdf()), Ui.button(this, "Save", v -> save(cur, false)));
+                group("Output", Ui.iconButton(this, "Export PDF", "PDF", false, v -> exportPdf()), Ui.iconButton(this, "Save", "SAVE", false, v -> save(cur, false)));
                 break;
             case "File":
-                group("Drawing", Ui.button(this, "New", v -> newDrawing()), Ui.button(this, "Open", v -> openDialog()),
-                        Ui.button(this, "Save", v -> save(cur, false)), Ui.button(this, "Save As", v -> save(cur, true)),
+                group("Drawing", Ui.iconButton(this, "New", "NEW", false, v -> newDrawing()), Ui.iconButton(this, "Open", "OPEN", false, v -> openDialog()),
+                        Ui.iconButton(this, "Save", "SAVE", false, v -> save(cur, false)), Ui.iconButton(this, "Save As", "SAVE", false, v -> save(cur, true)),
                         Ui.button(this, "Close", v -> closeDoc(cur)));
-                group("Import", Ui.button(this, "Open DWF / DWFx / DXF", v -> pickFile()));
-                group("Export", Ui.button(this, "DXF", v -> exportDxf()), Ui.button(this, "PDF", v -> exportPdf()));
+                group("Open from tablet", Ui.iconButton(this, "DXF / DWF / DWFx / MyCaD", "OPEN", false, v -> pickFile()));
+                group("Export copy", Ui.iconButton(this, "DXF", "SAVE", false, v -> exportDxf()), Ui.iconButton(this, "PDF", "PDF", false, v -> exportPdf()));
+                info("Where files are saved", "Save → " + Storage.SHOWN_PATH + "\nname.dxf (opens in AutoCAD) + name.mycad (MyCaD full data)");
                 group("Settings", Ui.button(this, "Units", v -> unitsDialog()), Ui.button(this, "Grid spacing", v -> gridDialog()));
                 break;
             default: break;
@@ -881,7 +882,7 @@ public class MainActivity extends Activity implements CadView.Host, CommandProce
         String name;
         do { name = "Drawing" + docCounter++; } while (nameUsed(name));
         Doc d = newDoc(new Drawing(), name);
-        d.proc.say("New drawing. Units: millimetres. Type a command (L, PL, C, A, REC, M, CO …) or use the tools.");
+        d.proc.say("New drawing (mm). Pick a tool, then press-drag-lift to draw; it keeps drawing until you press Stop.");
         switchTo(d);
     }
 
@@ -936,19 +937,20 @@ public class MainActivity extends Activity implements CadView.Host, CommandProce
     }
 
     // =================================================================== save / open
-    /** Saves a doc; returns true when written synchronously (Save As prompts and returns false). */
+    private static String cleanName(String n) { return n.trim().replaceAll("[^\\p{L}\\p{N} ._-]", "").replaceAll("(?i)\\.(mycad|dxf)$", ""); }
+
+    /** Saves a doc; returns true when written synchronously (a name prompt returns false). */
     private boolean save(Doc d, boolean saveAs) {
-        if (d.file == null || saveAs) {
+        if (d.uri == null || saveAs) {
             EditText ed = new EditText(this);
             ed.setSingleLine(true);
             ed.setText(d.name);
             new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                    .setTitle("Save drawing as").setView(ed)
+                    .setTitle("Save to " + Storage.SHOWN_PATH).setView(ed)
                     .setPositiveButton("Save", (dlg, w) -> {
-                        String n = ed.getText().toString().trim().replaceAll("[^\\p{L}\\p{N} ._-]", "");
+                        String n = cleanName(ed.getText().toString());
                         if (n.isEmpty()) return;
                         d.name = n;
-                        d.file = new File(dir(), n + ".mycad");
                         writeDoc(d);
                     })
                     .setNegativeButton("Cancel", null).show();
@@ -957,17 +959,21 @@ public class MainActivity extends Activity implements CadView.Host, CommandProce
         return writeDoc(d);
     }
 
+    /** Writes name.dxf (for AutoCAD and other CAD apps) and name.mycad (full MyCaD data). */
     private boolean writeDoc(Doc d) {
         try {
-            atomicWrite(d.file, ProjectFile.save(d.drawing()));
+            DxfWriter.Result dxf = DxfWriter.write(d.drawing());
+            Storage.write(this, d.name + ".dxf", dxf.dxf.getBytes(StandardCharsets.UTF_8));
+            d.uri = Storage.write(this, d.name + ".mycad", ProjectFile.save(d.drawing()).getBytes(StandardCharsets.UTF_8));
             d.savedRevision = d.drawing().revision();
-            d.proc.say("Saved " + d.file.getName());
+            d.proc.say("Saved to " + Storage.SHOWN_PATH + "/" + d.name + ".dxf  (+ " + d.name + ".mycad)");
+            toast("Saved: " + Storage.SHOWN_PATH + "/" + d.name + ".dxf");
             shownRev = -1;
             afterAction();
             autosaveNow();
             return true;
-        } catch (IOException e) {
-            alert("Save failed", e.getMessage());
+        } catch (Exception e) {
+            alert("Save failed", String.valueOf(e.getMessage()));
             return false;
         }
     }
@@ -984,16 +990,50 @@ public class MainActivity extends Activity implements CadView.Host, CommandProce
         }
     }
 
+    /** Saved drawings in Documents/MyCaD (a .mycad hides its twin .dxf), plus Browse for any file. */
     private void openDialog() {
-        File[] files = dir().listFiles((dd, n) -> n.endsWith(".mycad"));
-        if (files == null || files.length == 0) { toast("No saved drawings yet. Use Open DWF / DXF to bring in a drawing."); return; }
-        Arrays.sort(files, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
-        String[] names = new String[files.length];
-        for (int i = 0; i < files.length; i++) names[i] = files[i].getName().replace(".mycad", "");
+        List<Storage.Item> items = Storage.list(this);
+        List<Storage.Item> shown = new ArrayList<>();
+        java.util.Set<String> mycad = new java.util.HashSet<>();
+        for (Storage.Item it : items) if (it.name.toLowerCase(Locale.US).endsWith(".mycad")) mycad.add(it.name.substring(0, it.name.length() - 6).toLowerCase(Locale.US));
+        for (Storage.Item it : items) {
+            String l = it.name.toLowerCase(Locale.US);
+            if (l.endsWith(".dxf") && mycad.contains(l.substring(0, l.length() - 4))) continue;
+            shown.add(it);
+        }
+        // drawings saved by older versions in private storage
+        File[] old = dir().listFiles((dd, n) -> n.endsWith(".mycad"));
+        List<String> names = new ArrayList<>();
+        names.add("📂  Browse tablet files…  (DXF, DWF, DWFx, MyCaD)");
+        for (Storage.Item it : shown) names.add(it.name.endsWith(".mycad") ? it.name.substring(0, it.name.length() - 6) : it.name);
+        if (old != null) for (File f : old) names.add(f.getName().replace(".mycad", "") + "  (old app storage)");
         new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle("Open drawing")
-                .setItems(names, (dlg, which) -> openFile(files[which]))
+                .setTitle("Open — " + Storage.SHOWN_PATH)
+                .setItems(names.toArray(new String[0]), (dlg, which) -> {
+                    if (which == 0) { pickFile(); return; }
+                    int k = which - 1;
+                    if (k < shown.size()) {
+                        Storage.Item it = shown.get(k);
+                        if (it.name.toLowerCase(Locale.US).endsWith(".mycad")) openMycad(it.uri, it.name);
+                        else importFile(it.uri);
+                    } else openFile(old[k - shown.size()]);
+                })
                 .setNegativeButton("Cancel", null).show();
+    }
+
+    private void openMycad(Uri uri, String fileName) {
+        for (Doc d : docs) if (uri.equals(d.uri)) { switchTo(d); return; }
+        try {
+            ProjectFile.LoadResult r = ProjectFile.load(new String(Storage.read(this, uri), StandardCharsets.UTF_8));
+            Doc d = newDoc(r.drawing, fileName.replaceAll("(?i)\\.mycad$", ""));
+            if (Storage.find(this, fileName) != null) d.uri = uri;   // our own file: Save overwrites it
+            d.savedRevision = d.uri != null ? r.drawing.revision() : -1;
+            switchTo(d);
+            view.post(view::zoomExtents);
+            if (!r.warnings.isEmpty()) alert("Opened with warnings", String.join("\n", r.warnings));
+        } catch (Exception e) {
+            alert("Could not open " + fileName, String.valueOf(e.getMessage()));
+        }
     }
 
     private void openFile(File f) {
@@ -1001,8 +1041,7 @@ public class MainActivity extends Activity implements CadView.Host, CommandProce
         try {
             ProjectFile.LoadResult r = ProjectFile.load(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8));
             Doc d = newDoc(r.drawing, f.getName().replace(".mycad", ""));
-            d.file = f;
-            d.savedRevision = r.drawing.revision();
+            d.savedRevision = -1;   // save once to move it to Documents/MyCaD
             switchTo(d);
             if (!r.warnings.isEmpty()) alert("Opened with warnings", String.join("\n", r.warnings));
         } catch (Exception e) {
@@ -1069,6 +1108,26 @@ public class MainActivity extends Activity implements CadView.Host, CommandProce
             try (InputStream in = getContentResolver().openInputStream(uri)) {
                 if (in == null) throw new IOException("Cannot open the file.");
                 byte[] bytes = readAll(in);
+                String head = new String(bytes, 0, Math.min(6, bytes.length), StandardCharsets.ISO_8859_1);
+                if (head.startsWith("AC10") || head.startsWith("AC1.") || head.startsWith("AC2")) {
+                    runOnUiThread(() -> alert("DWG is not supported yet",
+                            name + " is an AutoCAD DWG file. MyCaD can't read DWG yet (it needs a DWG library).\n\n"
+                            + "For now, ask for the drawing as DXF or DWF/DWFx, or save it as DXF from AutoCAD (SAVEAS → DXF)."));
+                    return;
+                }
+                if (head.startsWith("{")) {
+                    String json = new String(bytes, StandardCharsets.UTF_8);
+                    if (json.contains("\"format\":\"MyCaD\"")) {
+                        ProjectFile.LoadResult r = ProjectFile.load(json);
+                        runOnUiThread(() -> {
+                            Doc d = newDoc(r.drawing, name.replaceAll("(?i)\\.mycad$", ""));
+                            d.savedRevision = -1;
+                            switchTo(d);
+                            view.post(view::zoomExtents);
+                        });
+                        return;
+                    }
+                }
                 if (DwfFile.looksLikeDwf(bytes)) {
                     DwfFile f = DwfFile.open(bytes);
                     runOnUiThread(() -> chooseSheets(f, name.replaceAll("(?i)\\.dwfx?$", "")));
@@ -1250,6 +1309,7 @@ public class MainActivity extends Activity implements CadView.Host, CommandProce
             m.put("key", d.key);
             m.put("name", d.name);
             m.put("file", d.file == null ? null : d.file.getAbsolutePath());
+            m.put("uri", d.uri == null ? null : d.uri.toString());
             m.put("dirty", d.dirty());
             m.put("current", d == cur);
             session.add(m);
@@ -1280,6 +1340,7 @@ public class MainActivity extends Activity implements CadView.Host, CommandProce
                 Doc d = new Doc((String) m.get("key"), r.drawing, (String) m.get("name"));
                 d.proc.setHost(this);
                 d.file = file;
+                if (m.get("uri") != null) d.uri = Uri.parse((String) m.get("uri"));
                 boolean dirty = Boolean.TRUE.equals(m.get("dirty"));
                 d.savedRevision = dirty ? -1 : r.drawing.revision();
                 d.autosavedRevision = r.drawing.revision();

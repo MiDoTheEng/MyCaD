@@ -49,6 +49,12 @@ public final class CommandProcessor {
     /** Bumped on selection / command-state changes (not saved data) so the UI knows to refresh. */
     public long selRev;
 
+    /** When on, drawing commands start again after each finished shape until Stop / Esc. */
+    public boolean repeatDraw = false;
+    private static final java.util.Set<String> REPEATABLE = new java.util.HashSet<>(java.util.Arrays.asList(
+            "LINE", "PLINE", "CIRCLE", "ARC", "RECTANGLE", "POLYGON", "POINT", "TEXT", "REVCLOUD", "LEADER",
+            "DIMLINEAR", "DIMALIGNED", "DIMRADIUS", "DIMDIAMETER", "DIST", "AREA"));
+
     /** Settings remembered between uses, like AutoCAD system variables. */
     public double offsetDist = Double.NaN, filletRadius = 0, chamferD1 = 0, chamferD2 = 0;
     /** Dimension text height in drawing units (0 = choose from the view on first use). */
@@ -227,7 +233,15 @@ public final class CommandProcessor {
             say("A point is required.");
             return;
         }
-        if (!active.option(text.toUpperCase(Locale.US))) say("Invalid input \"" + text + "\".");
+        String up = text.toUpperCase(Locale.US);
+        if (!active.option(up)) {
+            String key = up.startsWith("_") ? up.substring(1) : up;
+            if (ALIASES.containsKey(key) || key.equals("U") || key.equals("UNDO") || key.equals("REDO") || key.equals("Z") || key.equals("ZE") || key.equals("ZOOM")) {
+                run(text);          // typing another command switches to it
+                return;
+            }
+            say("Invalid input \"" + text + "\".");
+        }
         afterStep();
     }
 
@@ -260,10 +274,20 @@ public final class CommandProcessor {
 
     private void afterStep() {
         if (active != null && active.isDone()) {
+            String name = active.name();
             active = null;
             selRev++;
+            if (repeatDraw && REPEATABLE.contains(name)) {
+                Cmd c = COMMANDS.get(name).get();
+                active = c;
+                c.start(this);
+                if (c.isDone()) active = null;
+            }
         }
     }
+
+    /** Stops the running command (the Stop button); same as Escape. */
+    public void stop() { escape(); }
 
     public void preview(List<Entity> out) {
         if (active != null) active.preview(cursor, out);

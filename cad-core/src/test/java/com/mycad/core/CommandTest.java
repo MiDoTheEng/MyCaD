@@ -213,6 +213,22 @@ public class CommandTest {
         assertTrue(p.log().get(p.log().size() - 1).contains("Unknown command"));
     }
 
+    @Test public void repeatModeKeepsDrawingUntilStopped() {
+        p.repeatDraw = true;
+        p.submit("C"); p.submit("0,0"); p.submit("5");
+        assertFalse(p.isIdle());
+        assertEquals("CIRCLE", p.active().name());
+        p.submit("10,0"); p.submit("5");
+        assertEquals(2, d.size());
+        p.submit("REC"); p.submit("0,0"); p.submit("@10,10");
+        assertEquals("RECTANGLE", p.active().name());
+        p.stop();
+        assertTrue(p.isIdle());
+        p.submit("M");                      // modify commands do not repeat
+        p.selectAll(); p.submit(""); p.submit("0,0"); p.submit("1,0");
+        assertTrue(p.isIdle());
+    }
+
     @Test public void distReportsMeasurement() {
         p.run("DI"); p.submit("0,0"); p.submit("3,4");
         boolean found = false;
