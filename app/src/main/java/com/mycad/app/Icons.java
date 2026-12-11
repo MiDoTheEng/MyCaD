@@ -40,7 +40,7 @@ final class Icons extends Drawable {
             case "EXTEND": case "FILLET": case "CHAMFER": case "BREAK": case "JOIN": case "EXPLODE": case "STRETCH":
             case "ARRAYRECT": case "ARRAYPOLAR": case "DIMLINEAR": case "DIMALIGNED": case "DIMRADIUS": case "DIMDIAMETER":
             case "DIST": case "AREA": case "CALIBRATE": case "REVCLOUD": case "LEADER": case "UNDO": case "REDO":
-            case "SAVE": case "OPEN": case "NEW": case "STOP": case "ZOOMEXT": case "PDF": case "DWF":
+            case "SAVE": case "OPEN": case "NEW": case "STOP": case "LAYERS": case "ZOOMEXT": case "PDF": case "DWF":
                 return true;
             default: return false;
         }
@@ -111,6 +111,15 @@ final class Icons extends Drawable {
             case "SAVE": c.drawRect(4, 4, 20, 20, p); c.drawRect(8, 4, 16, 10, accent); c.drawRect(7, 14, 17, 20, p); break;
             case "OPEN": path.reset(); path.moveTo(3, 19); path.lineTo(3, 6); path.lineTo(9, 6); path.lineTo(11, 8); path.lineTo(20, 8); path.lineTo(20, 19); path.close(); c.drawPath(path, p); line(c, 3, 12, 21, 12, accent); break;
             case "NEW": path.reset(); path.moveTo(6, 3); path.lineTo(14, 3); path.lineTo(19, 8); path.lineTo(19, 21); path.lineTo(6, 21); path.close(); c.drawPath(path, p); line(c, 12.5f, 11, 12.5f, 18, accent); line(c, 9, 14.5f, 16, 14.5f, accent); break;
+            case "LAYERS": {
+                for (int i = 0; i < 3; i++) {
+                    path.reset();
+                    float y = 7 + i * 5;
+                    path.moveTo(12, y - 4); path.lineTo(21, y); path.lineTo(12, y + 4); path.lineTo(3, y); path.close();
+                    c.drawPath(path, i == 0 ? accent : p);
+                }
+                break;
+            }
             case "STOP": { Paint red = new Paint(fill); red.setColor(0xFFFF5A50); c.drawRect(6, 6, 18, 18, red); break; }
             case "ZOOMEXT": c.drawRect(3, 3, 21, 21, p); c.drawCircle(11, 11, 4.5f, accent); line(c, 14.5f, 14.5f, 18, 18, accent); break;
             case "PDF": path.reset(); path.moveTo(6, 3); path.lineTo(14, 3); path.lineTo(19, 8); path.lineTo(19, 21); path.lineTo(6, 21); path.close(); c.drawPath(path, p); line(c, 9, 13, 16, 13, accent); line(c, 9, 17, 14, 17, accent); break;

@@ -126,14 +126,50 @@ public class MainActivity extends Activity implements CadView.Host, CommandProce
     }
 
     // =================================================================== UI build
+    private android.widget.FrameLayout content;
+    private HorizontalScrollView ribbonScroll;
+    private boolean historyOpen;
+
+    /** Hides Android's status and navigation bars (swipe from an edge shows them briefly). */
+    private void immersive() {
+        View decor = getWindow().getDecorView();
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            getWindow().setDecorFitsSystemWindows(false);
+            android.view.WindowInsetsController c = decor.getWindowInsetsController();
+            if (c != null) {
+                c.hide(android.view.WindowInsets.Type.systemBars());
+                c.setSystemBarsBehavior(android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            }
+        } else {
+            decor.setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN
+                    | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                    | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+        }
+    }
+
+    @Override public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) immersive();
+    }
+
+    private TextView topIcon(String icon, String tip, View.OnClickListener l) {
+        TextView b = Ui.iconButton(this, "", icon, false, l);
+        b.setCompoundDrawablePadding(0);
+        b.setMinWidth(Ui.dp(this, 36));
+        b.setPadding(Ui.dp(this, 7), Ui.dp(this, 5), Ui.dp(this, 7), Ui.dp(this, 5));
+        b.setTooltipText(tip);
+        b.setContentDescription(tip);
+        return b;
+    }
+
     private void buildUi() {
         LinearLayout root = Ui.column(this);
         root.setBackgroundColor(Ui.BG_APP);
 
-        // --- title + drawing tabs
+        // --- row 1: drawing tabs + file / undo / panels (icons only)
         LinearLayout top = Ui.row(this);
         top.setBackgroundColor(Ui.BG_PANEL_DARK);
-        TextView title = Ui.label(this, "  MyCaD  ", 15, Ui.ACCENT);
+        TextView title = Ui.label(this, " MyCaD ", 13, Ui.ACCENT);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         top.addView(title);
         HorizontalScrollView tabsScroll = new HorizontalScrollView(this);
@@ -141,85 +177,136 @@ public class MainActivity extends Activity implements CadView.Host, CommandProce
         tabsRow = Ui.row(this);
         tabsScroll.addView(tabsRow);
         top.addView(tabsScroll, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        top.addView(Ui.iconButton(this, "New", "NEW", false, v -> newDrawing()), Ui.wrap(this, 3));
-        top.addView(Ui.iconButton(this, "Open", "OPEN", false, v -> openDialog()), Ui.wrap(this, 3));
-        TextView saveBtn = Ui.iconButton(this, "Save", "SAVE", false, v -> save(cur, false));
+        top.addView(topIcon("NEW", "New drawing", v -> newDrawing()), Ui.wrap(this, 2));
+        top.addView(topIcon("OPEN", "Open (saved drawings, DWG, DXF, DWF…)", v -> openDialog()), Ui.wrap(this, 2));
+        TextView saveBtn = topIcon("SAVE", "Save (long-press: Save As)", v -> save(cur, false));
         saveBtn.setOnLongClickListener(v -> { save(cur, true); return true; });
-        top.addView(saveBtn, Ui.wrap(this, 3));
+        top.addView(saveBtn, Ui.wrap(this, 2));
+        top.addView(topIcon("UNDO", "Undo", v -> { cur.proc.doUndo(); afterAction(); }), Ui.wrap(this, 2));
+        top.addView(topIcon("REDO", "Redo", v -> { cur.proc.doRedo(); afterAction(); }), Ui.wrap(this, 2));
+        top.addView(topIcon("ZOOMEXT", "Zoom extents", v -> view.zoomExtents()), Ui.wrap(this, 2));
+        top.addView(topIcon("LAYERS", "Layers & properties", v -> toggleRightPanel()), Ui.wrap(this, 2));
         root.addView(top);
 
-        // --- ribbon
+        // --- row 2: ribbon tab names (tap = open tools) + coordinates and drafting toggles
+        LinearLayout strip = Ui.row(this);
+        strip.setBackgroundColor(Ui.BG_PANEL);
         ribbonTabs = Ui.row(this);
-        ribbonTabs.setBackgroundColor(Ui.BG_PANEL);
-        for (String t : new String[]{"Home", "Annotate", "View", "HVAC", "Plumbing", "Fire", "DWF", "File"}) {
-            TextView tv = Ui.label(this, t, 13, Ui.TEXT_DIM);
-            tv.setPadding(Ui.dp(this, 14), Ui.dp(this, 6), Ui.dp(this, 14), Ui.dp(this, 6));
+        for (String t : new String[]{"Home", "Annotate", "DWF", "View", "File", "HVAC", "Plumbing", "Fire"}) {
+            TextView tv = Ui.label(this, t, 12, Ui.TEXT_DIM);
+            tv.setPadding(Ui.dp(this, 10), Ui.dp(this, 5), Ui.dp(this, 10), Ui.dp(this, 5));
             tv.setTag(t);
-            tv.setOnClickListener(v -> { ribbonTab = (String) v.getTag(); buildRibbon(); });
+            tv.setOnClickListener(v -> {
+                String tab = (String) v.getTag();
+                boolean open = ribbonScroll.getVisibility() == View.VISIBLE;
+                if (open && tab.equals(ribbonTab)) { ribbonScroll.setVisibility(View.GONE); ribbonTab = ""; buildRibbonTabs(); return; }
+                ribbonTab = tab;
+                buildRibbon();
+                ribbonScroll.setVisibility(View.VISIBLE);
+            });
             ribbonTabs.addView(tv);
         }
-        root.addView(ribbonTabs);
-        HorizontalScrollView rs = new HorizontalScrollView(this);
-        rs.setBackgroundColor(Ui.BG_PANEL);
-        ribbonPanel = Ui.row(this);
-        ribbonPanel.setPadding(Ui.dp(this, 4), 0, Ui.dp(this, 4), Ui.dp(this, 4));
-        rs.addView(ribbonPanel);
-        root.addView(rs);
+        HorizontalScrollView rts = new HorizontalScrollView(this);
+        rts.setHorizontalScrollBarEnabled(false);
+        rts.addView(ribbonTabs);
+        strip.addView(rts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        coordView = Ui.label(this, "0, 0", 11, Ui.TEXT);
+        coordView.setTypeface(Typeface.MONOSPACE);
+        coordView.setPadding(Ui.dp(this, 6), 0, Ui.dp(this, 6), 0);
+        strip.addView(coordView);
+        for (String t : new String[]{"GRID", "SNAP", "ORTHO", "POLAR", "OSNAP", "LWT"}) {
+            TextView tv = Ui.label(this, t, 11, Ui.TEXT_DIM);
+            tv.setTypeface(Typeface.DEFAULT_BOLD);
+            tv.setPadding(Ui.dp(this, 6), Ui.dp(this, 5), Ui.dp(this, 6), Ui.dp(this, 5));
+            tv.setOnClickListener(v -> toggle(t));
+            toggles.put(t, tv);
+            strip.addView(tv);
+        }
+        unitsView = Ui.label(this, "mm", 11, Ui.TEXT);
+        unitsView.setPadding(Ui.dp(this, 6), Ui.dp(this, 5), Ui.dp(this, 8), Ui.dp(this, 5));
+        unitsView.setOnClickListener(v -> unitsDialog());
+        strip.addView(unitsView);
+        root.addView(strip);
 
-        // --- middle: palette | canvas | properties
+        // --- drawing area: palette | canvas, with ribbon and side panel floating over it
+        content = new android.widget.FrameLayout(this);
         LinearLayout mid = Ui.row(this);
         mid.setGravity(Gravity.TOP);
         ScrollView ls = new ScrollView(this);
         ls.setBackgroundColor(Ui.BG_PANEL_DARK);
+        ls.setVerticalScrollBarEnabled(false);
         leftPalette = Ui.column(this);
-        leftPalette.setPadding(Ui.dp(this, 3), Ui.dp(this, 3), Ui.dp(this, 3), Ui.dp(this, 3));
+        leftPalette.setPadding(Ui.dp(this, 2), Ui.dp(this, 2), Ui.dp(this, 2), Ui.dp(this, 2));
         ls.addView(leftPalette);
-        mid.addView(ls, new LinearLayout.LayoutParams(Ui.dp(this, 70), ViewGroup.LayoutParams.MATCH_PARENT));
+        mid.addView(ls, new LinearLayout.LayoutParams(Ui.dp(this, 44), ViewGroup.LayoutParams.MATCH_PARENT));
         buildPalette();
-
         view = new CadView(this);
         view.setHost(this);
         mid.addView(view, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
+        content.addView(mid, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        ribbonScroll = new HorizontalScrollView(this);
+        ribbonScroll.setBackgroundColor(0xF233383F);
+        ribbonScroll.setElevation(Ui.dp(this, 6));
+        ribbonPanel = Ui.row(this);
+        ribbonPanel.setPadding(Ui.dp(this, 4), Ui.dp(this, 2), Ui.dp(this, 4), Ui.dp(this, 4));
+        ribbonScroll.addView(ribbonPanel);
+        ribbonScroll.setVisibility(View.GONE);
+        android.widget.FrameLayout.LayoutParams rlp = new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP);
+        content.addView(ribbonScroll, rlp);
 
         rightScroll = new ScrollView(this);
-        rightScroll.setBackgroundColor(Ui.BG_PANEL);
+        rightScroll.setBackgroundColor(0xF533383F);
+        rightScroll.setElevation(Ui.dp(this, 8));
         rightPanel = Ui.column(this);
         propsBox = Ui.column(this);
         layersBox = Ui.column(this);
-        rightPanel.addView(Ui.header(this, "PROPERTIES"));
+        LinearLayout ph = Ui.row(this);
+        TextView h1 = Ui.header(this, "PROPERTIES");
+        ph.addView(h1, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        TextView close = Ui.label(this, "✕", 16, Ui.TEXT_DIM);
+        close.setPadding(Ui.dp(this, 12), Ui.dp(this, 6), Ui.dp(this, 12), Ui.dp(this, 6));
+        close.setOnClickListener(v -> toggleRightPanel());
+        ph.addView(close);
+        rightPanel.addView(ph);
         rightPanel.addView(propsBox);
         rightPanel.addView(Ui.header(this, "LAYERS"));
         rightPanel.addView(layersBox);
         rightScroll.addView(rightPanel);
-        mid.addView(rightScroll, new LinearLayout.LayoutParams(Ui.dp(this, 270), ViewGroup.LayoutParams.MATCH_PARENT));
-        root.addView(mid, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        rightScroll.setVisibility(View.GONE);
+        android.widget.FrameLayout.LayoutParams plp = new android.widget.FrameLayout.LayoutParams(Ui.dp(this, 270), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END);
+        content.addView(rightScroll, plp);
+        root.addView(content, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
 
-        // --- command line
+        // --- command line: one history line (tap for more) + input
         LinearLayout cmd = Ui.column(this);
         cmd.setBackgroundColor(Ui.BG_PANEL_DARK);
-        historyView = Ui.label(this, "", 12, Ui.TEXT_DIM);
+        historyView = Ui.label(this, "", 11, Ui.TEXT_DIM);
         historyView.setTypeface(Typeface.MONOSPACE);
-        historyView.setMaxLines(3);
-        historyView.setMinLines(3);
+        historyView.setMaxLines(1);
+        historyView.setSingleLine(false);
         historyView.setGravity(Gravity.BOTTOM);
-        historyView.setPadding(Ui.dp(this, 8), Ui.dp(this, 2), Ui.dp(this, 8), 0);
+        historyView.setPadding(Ui.dp(this, 8), Ui.dp(this, 1), Ui.dp(this, 8), 0);
+        historyView.setOnClickListener(v -> { historyOpen = !historyOpen; afterAction(); });
         cmd.addView(historyView);
         LinearLayout inRow = Ui.row(this);
-        promptView = Ui.label(this, "Command:", 13, Ui.TEXT);
+        promptView = Ui.label(this, "Command:", 12, Ui.TEXT);
         promptView.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
         promptView.setPadding(Ui.dp(this, 8), 0, Ui.dp(this, 6), 0);
-        promptView.setMaxWidth(Ui.dp(this, 520));
+        promptView.setMaxWidth(Ui.dp(this, 460));
+        promptView.setMaxLines(1);
+        promptView.setEllipsize(android.text.TextUtils.TruncateAt.END);
         inRow.addView(promptView);
         cmdInput = new EditText(this);
         cmdInput.setSingleLine(true);
         cmdInput.setTextColor(Ui.TEXT);
         cmdInput.setHintTextColor(0xFF6B737C);
-        cmdInput.setHint("type a command, a point (x,y  @dx,dy  @d<a) or a value");
+        cmdInput.setHint("command, x,y  @dx,dy  @d<a, or a value");
         cmdInput.setTypeface(Typeface.MONOSPACE);
-        cmdInput.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        cmdInput.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         cmdInput.setBackground(Ui.rect(0xFF1A1E23, Ui.dp(this, 3), Ui.BORDER, 1));
-        cmdInput.setPadding(Ui.dp(this, 8), Ui.dp(this, 4), Ui.dp(this, 8), Ui.dp(this, 4));
-        cmdInput.setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        cmdInput.setPadding(Ui.dp(this, 8), Ui.dp(this, 3), Ui.dp(this, 8), Ui.dp(this, 3));
+        cmdInput.setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_FLAG_NO_FULLSCREEN);
         cmdInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         cmdInput.setOnEditorActionListener((v, actionId, ev) -> { submitInput(); return true; });
         cmdInput.addTextChangedListener(new TextWatcher() {
@@ -236,38 +323,30 @@ public class MainActivity extends Activity implements CadView.Host, CommandProce
             }
         });
         inRow.addView(cmdInput, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        inRow.addView(Ui.button(this, "Enter ↵", v -> submitInput()), Ui.wrap(this, 3));
-        inRow.addView(Ui.iconButton(this, "Stop", "STOP", false, v -> { cmdInput.setText(""); cur.proc.stop(); afterAction(); }), Ui.wrap(this, 3));
+        inRow.addView(Ui.button(this, "↵", v -> submitInput()), Ui.wrap(this, 2));
+        inRow.addView(Ui.iconButton(this, "Stop", "STOP", false, v -> { cmdInput.setText(""); cur.proc.stop(); afterAction(); }), Ui.wrap(this, 2));
         cmd.addView(inRow);
         root.addView(cmd);
 
-        // --- status bar
-        LinearLayout status = Ui.row(this);
-        status.setBackgroundColor(Ui.BG_PANEL);
-        status.setPadding(Ui.dp(this, 6), Ui.dp(this, 2), Ui.dp(this, 6), Ui.dp(this, 2));
-        coordView = Ui.label(this, "0, 0", 12, Ui.TEXT);
-        coordView.setTypeface(Typeface.MONOSPACE);
-        coordView.setMinWidth(Ui.dp(this, 260));
-        status.addView(coordView);
-        for (String t : new String[]{"GRID", "SNAP", "ORTHO", "POLAR", "OSNAP", "LWT"}) {
-            TextView tv = Ui.label(this, t, 12, Ui.TEXT_DIM);
-            tv.setTypeface(Typeface.DEFAULT_BOLD);
-            tv.setPadding(Ui.dp(this, 9), Ui.dp(this, 4), Ui.dp(this, 9), Ui.dp(this, 4));
-            tv.setOnClickListener(v -> toggle(t));
-            toggles.put(t, tv);
-            status.addView(tv);
-        }
-        View spacer = new View(this);
-        status.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1));
-        unitsView = Ui.label(this, "mm", 12, Ui.TEXT);
-        unitsView.setPadding(Ui.dp(this, 9), Ui.dp(this, 4), Ui.dp(this, 9), Ui.dp(this, 4));
-        unitsView.setOnClickListener(v -> unitsDialog());
-        status.addView(unitsView);
-        status.addView(Ui.iconButton(this, "Zoom Extents", "ZOOMEXT", false, v -> view.zoomExtents()), Ui.wrap(this, 2));
-        root.addView(status);
-
         setContentView(root);
-        buildRibbon();
+        immersive();
+        buildRibbonTabs();
+    }
+
+    private void toggleRightPanel() {
+        boolean show = rightScroll.getVisibility() != View.VISIBLE;
+        rightScroll.setVisibility(show ? View.VISIBLE : View.GONE);
+        if (show) { shownRev = -1; afterAction(); }
+    }
+
+    private void buildRibbonTabs() {
+        boolean open = ribbonScroll != null && ribbonScroll.getVisibility() == View.VISIBLE;
+        for (int i = 0; i < ribbonTabs.getChildCount(); i++) {
+            TextView tv = (TextView) ribbonTabs.getChildAt(i);
+            boolean on = open && tv.getTag().equals(ribbonTab);
+            tv.setTextColor(on ? Ui.TEXT : Ui.TEXT_DIM);
+            tv.setBackgroundColor(on ? Ui.BG_PANEL_DARK : 0);
+        }
     }
 
     private void buildPalette() {
@@ -287,10 +366,13 @@ public class MainActivity extends Activity implements CadView.Host, CommandProce
                 leftPalette.addView(sep, lp);
                 continue;
             }
-            TextView b = Ui.iconButton(this, t[0], t[1], true, v -> runCommand(t[1]));
-            b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
-            b.setPadding(Ui.dp(this, 2), Ui.dp(this, 6), Ui.dp(this, 2), Ui.dp(this, 6));
-            leftPalette.addView(b, Ui.matchWidth(this, 2));
+            TextView b = Ui.iconButton(this, "", t[1], true, v -> runCommand(t[1]));
+            b.setCompoundDrawablePadding(0);
+            b.setMinWidth(0);
+            b.setPadding(Ui.dp(this, 2), Ui.dp(this, 5), Ui.dp(this, 2), Ui.dp(this, 5));
+            b.setTooltipText(t[0]);
+            b.setContentDescription(t[0]);
+            leftPalette.addView(b, Ui.matchWidth(this, 1));
         }
     }
 
@@ -321,12 +403,8 @@ public class MainActivity extends Activity implements CadView.Host, CommandProce
     }
 
     private void buildRibbon() {
-        for (int i = 0; i < ribbonTabs.getChildCount(); i++) {
-            TextView tv = (TextView) ribbonTabs.getChildAt(i);
-            boolean on = tv.getTag().equals(ribbonTab);
-            tv.setTextColor(on ? Ui.TEXT : Ui.TEXT_DIM);
-            tv.setBackgroundColor(on ? Ui.BG_PANEL_DARK : 0);
-        }
+        ribbonScroll.setVisibility(View.VISIBLE);
+        buildRibbonTabs();
         ribbonPanel.removeAllViews();
         switch (ribbonTab) {
             case "Home":
@@ -355,7 +433,7 @@ public class MainActivity extends Activity implements CadView.Host, CommandProce
                 group("Zoom", Ui.button(this, "Extents", v -> view.zoomExtents()),
                         Ui.button(this, "In", v -> view.zoomCenter(1.5)), Ui.button(this, "Out", v -> view.zoomCenter(1 / 1.5)));
                 group("Panels", Ui.button(this, "Tools", v -> toggleVisible(((View) leftPalette.getParent()))),
-                        Ui.button(this, "Properties", v -> toggleVisible(rightScroll)));
+                        Ui.button(this, "Layers & properties", v -> { closeRibbon(); toggleRightPanel(); }));
                 break;
             case "HVAC":
                 info("HVAC module — Phase 5", "Ducts (rect/round/oval/flex), fittings, equipment, sizing,\nvelocity & pressure-loss calcs, schedules and takeoff. Not built yet.");
@@ -387,11 +465,19 @@ public class MainActivity extends Activity implements CadView.Host, CommandProce
         }
     }
 
+    private void closeRibbon() {
+        if (ribbonScroll != null && ribbonScroll.getVisibility() == View.VISIBLE) {
+            ribbonScroll.setVisibility(View.GONE);
+            buildRibbonTabs();
+        }
+    }
+
     private static void toggleVisible(View v) { v.setVisibility(v.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE); }
 
     // =================================================================== commands
     private void runCommand(String name) {
         cmdInput.setText("");
+        closeRibbon();
         cur.proc.run(name);
         afterAction();
     }
@@ -511,7 +597,9 @@ public class MainActivity extends Activity implements CadView.Host, CommandProce
         CommandProcessor p = cur.proc;
         List<String> log = p.log();
         StringBuilder sb = new StringBuilder();
-        for (int i = Math.max(0, log.size() - 3); i < log.size(); i++) { if (sb.length() > 0) sb.append('\n'); sb.append(log.get(i)); }
+        int lines = historyOpen ? 6 : 1;
+        for (int i = Math.max(0, log.size() - lines); i < log.size(); i++) { if (sb.length() > 0) sb.append('\n'); sb.append(log.get(i)); }
+        historyView.setMaxLines(lines);
         historyView.setText(sb);
         promptView.setText(p.prompt());
         long rev = cur.drawing().revision();
