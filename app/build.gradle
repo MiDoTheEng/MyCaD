@@ -37,6 +37,11 @@ android {
         targetCompatibility JavaVersion.VERSION_11
     }
 
+    // dwg2dxf is an executable shipped as lib*.so: it must be extracted to disk to run
+    packaging {
+        jniLibs { useLegacyPackaging true }
+    }
+
     lint {
         abortOnError false
         checkReleaseBuilds false

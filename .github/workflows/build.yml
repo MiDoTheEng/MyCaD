@@ -19,6 +19,25 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      - name: Cache DWG engine (LibreDWG for Android)
+        id: dwgcache
+        uses: actions/cache@v4
+        with:
+          path: native-out
+          key: libredwg-android-${{ hashFiles('scripts/build-libredwg-android.sh') }}
+
+      - name: Build DWG engine (LibreDWG dwg2dxf for arm64-v8a, armeabi-v7a)
+        if: steps.dwgcache.outputs.cache-hit != 'true'
+        run: scripts/build-libredwg-android.sh
+
+      - name: Install DWG engine into the APK
+        run: |
+          for abi in arm64-v8a armeabi-v7a; do
+            mkdir -p app/src/main/jniLibs/$abi
+            cp native-out/$abi/libdwg2dxf.so app/src/main/jniLibs/$abi/
+          done
+          ls -la app/src/main/jniLibs/*
+
       - name: Run CAD engine tests
         run: gradle :cad-core:test --no-daemon --stacktrace
 
