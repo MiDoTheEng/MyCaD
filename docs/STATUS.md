@@ -7,9 +7,9 @@ Status categories: **Tested** = implemented and covered by automated tests ·
 A button existing does not make a feature done. Ribbon tabs for future modules show a notice
 instead of fake tools.
 
-Last update: Phase 1 + first cut of Phase 2/3 (v0.1.0).
+Last update: v0.2.0 — DWF/DWFx import and review tools brought forward (user priority).
 
-## CAD engine (`cad-core`, 43 JUnit tests)
+## CAD engine (`cad-core`, 55 JUnit tests in total)
 
 | Feature | Status | Notes |
 |---|---|---|
@@ -24,7 +24,10 @@ Last update: Phase 1 + first cut of Phase 2/3 (v0.1.0).
 | MTEXT, ELLIPSE, SPLINE, HATCH, DIMENSION, LEADER, BLOCK, INSERT, RAY, XLINE | Not yet | Phase 3 |
 | MOVE, COPY (multiple), ROTATE, SCALE, MIRROR (keep/erase source), ERASE | Tested | Pick-first and pick-after selection |
 | STRETCH, TRIM, EXTEND, OFFSET, FILLET, CHAMFER, ARRAY, EXPLODE, JOIN, BREAK, ALIGN, MATCHPROP, GROUP | Not yet | Phase 3 |
-| DIST (distance, angle, ΔX/ΔY) | Tested | AREA command: Not yet (area shown in properties) |
+| DIST (distance, angle, ΔX/ΔY) | Tested | |
+| AREA (points or object; mm² and m², perimeter) | Tested | |
+| CALIBRATE (scale whole drawing from a known dimension) | Tested | |
+| REVCLOUD (rectangular / polygonal), LEADER + comment text | Tested | Placed on red MARKUP layer |
 | Undo / redo (all edits, ids preserved) | Tested | 500 steps |
 | Snaps: endpoint, midpoint, center, intersection, perpendicular, tangent, nearest, quadrant, insertion | Tested | |
 | Ortho, polar tracking (configurable increment), grid snap | Tested | |
@@ -47,9 +50,15 @@ Last update: Phase 1 + first cut of Phase 2/3 (v0.1.0).
 | DXF import: binary DXF | Not yet | Refused with a clear message |
 | DXF export (R12 ASCII) | Tested | ACI colours only, no lineweights (R12 limits, reported) |
 | DXF export R2000+ | Not yet | Phase 4 |
-| DWF / DWFx | Not yet | Phase 4 — see ARCHITECTURE.md §5 |
+| DWFx (XPS FixedPage): paths, lines, exact arcs, Béziers (flattened), fills, text (Glyphs), canvases/transforms, resource dictionaries, multi-sheet | Tested (synthetic files) | Needs real-file testing. Clipping and gradients ignored; raster images counted, not shown |
+| DWF 6 (zip + W2D): lines, polylines, circles, arcs, ellipses, fills, contour sets, colours, layers, text, plot transform, multi-sheet | Tested (synthetic files) | W2D text/font encoding for v6 is best-effort until checked on real files; unknown opcodes stop decoding with a report |
+| Classic DWF (v0.x) uncompressed or zlib | Tested (synthetic) | No scale info → sized to 1000 mm, CALIBRATE |
+| Classic DWF with WHIP LZ compression (e.g. AutoCAD R14/2000 files) | Blocked | Compression not publicly documented; clear message shown |
+| Password-protected DWF | Blocked | Reported as protected |
+| DWF raster images, 3D DWF | Not yet | Counted in the report |
 | DWG | Blocked | Needs a licensed SDK (ODA) |
-| PDF, SVG, PNG/JPG references | Not yet | Phase 4 |
+| PDF export (A4–A0, extents or view, white paper, plot-scale footer) | Impl. | Needs device testing |
+| PDF import/underlay, SVG, PNG/JPG references | Not yet | |
 
 ## Android app
 
@@ -78,6 +87,9 @@ Last update: Phase 1 + first cut of Phase 2/3 (v0.1.0).
 
 ## Tests executed
 
-* `cad-core`: 43 JUnit tests — geometry, snapping, commands, undo/redo, spatial index, layers,
-  units, native format, DXF read/write. All passing locally (JDK) and in GitHub Actions.
+* `cad-core`: 55 JUnit tests — geometry, snapping, commands, undo/redo, spatial index, layers,
+  units, native format, DXF read/write, DWF 6 / DWFx / classic DWF import (synthetic files built
+  from the published formats), review commands. All passing locally (JDK) and in GitHub Actions.
+* Real-file check: the user's `a-rcp1.dwf` (DWF V00.24, WHIP LZ compressed) is correctly detected
+  and reported as unsupported legacy compression. **No real DWF 6 / DWFx file tested yet.**
 * Android UI: compiled in CI; **not yet tested on a device** — needs a first run on the MatePad.
