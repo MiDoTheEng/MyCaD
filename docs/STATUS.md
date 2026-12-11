@@ -7,9 +7,9 @@ Status categories: **Tested** = implemented and covered by automated tests ·
 A button existing does not make a feature done. Ribbon tabs for future modules show a notice
 instead of fake tools.
 
-Last update: v0.4.0 — save to Documents/MyCaD, open any CAD file, repeat drawing, tool icons.
+Last update: v0.5.0 — DWG opening (LibreDWG), real-drawing DXF import (blocks, MTEXT, hatches…), compact tablet layout.
 
-## CAD engine (`cad-core`, 67 JUnit tests in total)
+## CAD engine (`cad-core`, 71 JUnit tests in total)
 
 | Feature | Status | Notes |
 |---|---|---|
@@ -57,7 +57,8 @@ Last update: v0.4.0 — save to Documents/MyCaD, open any CAD file, repeat drawi
 | DXF import (LINE, CIRCLE, ARC, LWPOLYLINE, POLYLINE 2D, POINT, TEXT, MTEXT→TEXT, layers, colours incl. true colour, lineweights, units) | Tested | With compatibility report |
 | DXF import: polyline arc segments | Tested | Split into LINE + ARC (reported) |
 | DXF import: linear/aligned/radius/diameter DIMENSION | Tested | Re-measured; default text size (styles not read) |
-| DXF import: INSERT/blocks, angular dims, HATCH, SPLINE, ELLIPSE, LEADER … | Not yet | Counted in the report, never silently lost |
+| DXF import: blocks/INSERT (rotation, scale, arrays, nesting, layer 0 + ByBlock), ATTRIB, MTEXT (multi-line), ELLIPSE, SPLINE (NURBS), SOLID/TRACE/3DFACE, HATCH, LEADER, mirrored (OCS) objects | Tested | Blocks are expanded (not kept as blocks); MTEXT → one TEXT per line; pattern hatches → boundary only |
+| DXF import: XREF, MLINE, MULTILEADER, TOLERANCE, REGION/3DSOLID, RAY/XLINE, layouts (paper space), linetype patterns | Not yet | Counted in the report |
 | DXF import: binary DXF | Not yet | Refused with a clear message |
 | DXF export (R12 ASCII) | Tested | ACI colours only, no lineweights (R12 limits, reported) |
 | DXF export R2000+ | Not yet | Phase 4 |
@@ -67,7 +68,8 @@ Last update: v0.4.0 — save to Documents/MyCaD, open any CAD file, repeat drawi
 | Classic DWF with WHIP LZ compression (e.g. AutoCAD R14/2000 files) | Blocked | Compression not publicly documented; clear message shown |
 | Password-protected DWF | Blocked | Reported as protected |
 | DWF raster images, 3D DWF | Not yet | Counted in the report |
-| DWG | Blocked | Needs a DWG library: ODA (paid) or LibreDWG (GPL, C/NDK). Files are detected and the user is told to use DXF/DWF |
+| DWG open (R13 … 2018+) via bundled LibreDWG dwg2dxf, converted on the tablet, offline | Impl. | Converter verified on LibreDWG's sample DWGs (desktop build); Android binaries built in CI — **not yet run on the tablet**. GPL — see THIRD_PARTY.md |
+| DWG save | Not yet | Save writes DXF (+ .mycad); LibreDWG can only write r2000 DWG |
 | PDF export (A4–A0, extents or view, white paper, plot-scale footer) | Impl. | Needs device testing |
 | PDF import/underlay, SVG, PNG/JPG references | Not yet | |
 
@@ -87,7 +89,8 @@ Last update: v0.4.0 — save to Documents/MyCaD, open any CAD file, repeat drawi
 | Keyboard shortcuts | Impl. | |
 | Drawn icons beside tool names (palette, ribbon, top bar) | Impl. | |
 | Drawing commands repeat until Stop / Esc; typing another command switches | Tested (core) | |
-| Light theme, resizable panels, customizable toolbar | Not yet | Panels can be hidden from View tab |
+| Compact layout for small tablets: full screen, slide-over layers/properties, icon-only palette, ribbon that opens over the drawing, one-line command history | Impl. | |
+| Light theme, customizable toolbar | Not yet | |
 | Layout space, xrefs | Not yet | |
 
 ## MEP modules
@@ -101,7 +104,7 @@ Last update: v0.4.0 — save to Documents/MyCaD, open any CAD file, repeat drawi
 
 ## Tests executed
 
-* `cad-core`: 67 JUnit tests — geometry, snapping, commands, undo/redo, spatial index, layers,
+* `cad-core`: 71 JUnit tests — geometry, snapping, commands, undo/redo, spatial index, layers,
   units, native format, DXF read/write, DWF 6 / DWFx / classic DWF import (synthetic files built
   from the published formats), review commands. All passing locally (JDK) and in GitHub Actions.
 * Real-file check: the user's `a-rcp1.dwf` (DWF V00.24, WHIP LZ compressed) is correctly detected
