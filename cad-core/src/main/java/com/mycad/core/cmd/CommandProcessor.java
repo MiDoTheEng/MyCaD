@@ -49,6 +49,32 @@ public final class CommandProcessor {
     /** Bumped on selection / command-state changes (not saved data) so the UI knows to refresh. */
     public long selRev;
 
+    /** Settings remembered between uses, like AutoCAD system variables. */
+    public double offsetDist = Double.NaN, filletRadius = 0, chamferD1 = 0, chamferD2 = 0;
+    /** Dimension text height in drawing units (0 = choose from the view on first use). */
+    public double dimTextHeight = 0;
+
+    public double dimHeight() {
+        if (dimTextHeight <= 0) {
+            double v = Math.max(viewWidth / 100, 1e-9);
+            double p10 = Math.pow(10, Math.floor(Math.log10(v)));
+            double m = v / p10;
+            dimTextHeight = (m < 1.5 ? 1 : m < 2.25 ? 2 : m < 3.75 ? 2.5 : m < 7.5 ? 5 : 10) * p10;
+        }
+        return dimTextHeight;
+    }
+
+    public int dimDecimals() { return drawing.units == com.mycad.core.model.Units.MILLIMETERS ? 0 : 2; }
+
+    /** Moves grip i of an entity as one undoable step. */
+    public void gripEdit(Entity e, int i, Vec2 to) {
+        if (e == null || !drawing.isEditable(e)) return;
+        Entity s = e.snapshot();
+        s.moveGrip(i, to);
+        perform(new Edit.Modify("GRIP EDIT", java.util.Collections.singletonList(e), java.util.Collections.singletonList(s)));
+        selRev++;
+    }
+
     /** Width of the visible area in world units (set by the UI); sizes markups to the view. */
     public double viewWidth = 10000;
 
@@ -94,6 +120,21 @@ public final class CommandProcessor {
         reg("CALIBRATE", Commands.CalibrateCmd::new, "CAL");
         reg("REVCLOUD", Commands.CloudCmd::new, "RC", "CLOUD");
         reg("LEADER", Commands.LeaderCmd::new, "LE", "LEAD");
+        reg("OFFSET", Commands2.OffsetCmd::new, "O");
+        reg("TRIM", Commands2.TrimCmd::new, "TR");
+        reg("EXTEND", Commands2.ExtendCmd::new, "EX");
+        reg("FILLET", Commands2.FilletCmd::new, "F");
+        reg("CHAMFER", Commands2.ChamferCmd::new, "CHA");
+        reg("BREAK", Commands2.BreakCmd::new, "BR");
+        reg("JOIN", Commands2.JoinCmd::new, "J");
+        reg("EXPLODE", Commands2.ExplodeCmd::new, "X");
+        reg("STRETCH", Commands2.StretchCmd::new, "S");
+        reg("ARRAYRECT", Commands2.ArrayRectCmd::new, "AR", "ARRAY");
+        reg("ARRAYPOLAR", Commands2.ArrayPolarCmd::new, "AP");
+        reg("DIMLINEAR", () -> new Commands2.DimCmd(false), "DLI", "DIM");
+        reg("DIMALIGNED", () -> new Commands2.DimCmd(true), "DAL");
+        reg("DIMRADIUS", () -> new Commands2.DimRadialCmd(false), "DRA");
+        reg("DIMDIAMETER", () -> new Commands2.DimRadialCmd(true), "DDI");
     }
 
     private static void reg(String name, Supplier<Cmd> f, String... aliases) {

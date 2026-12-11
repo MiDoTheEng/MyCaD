@@ -41,6 +41,12 @@ public abstract class Cmd {
     /** Base point for rubber-banding, relative input, ortho and direct-distance entry. */
     public Vec2 base() { return null; }
 
+    /** Chain commands (LINE, PLINE): a new drag stroke that starts away from the last point starts a new chain. */
+    public boolean chains() { return false; }
+
+    /** True while the command wants a raw object pick (no object snap), e.g. TRIM, OFFSET. */
+    public boolean picksObjects() { return false; }
+
     /** True while the command is collecting a selection set. */
     public boolean selecting() { return false; }
 

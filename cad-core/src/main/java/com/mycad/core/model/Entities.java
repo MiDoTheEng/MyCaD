@@ -29,6 +29,10 @@ public final class Entities {
         }
         @Override public void transform(Transform t) { a = t.apply(a); b = t.apply(b); }
         @Override protected Entity newCopy() { return new Line(a, b); }
+        @Override public List<Vec2> grips() { List<Vec2> l = new ArrayList<>(3); l.add(a); l.add(b); l.add(a.mid(b)); return l; }
+        @Override public void moveGrip(int i, Vec2 to) {
+            if (i == 0) a = to; else if (i == 1) b = to; else super.moveGrip(i, to);
+        }
         public double angle() { return a.angleTo(b); }
     }
 
@@ -56,6 +60,8 @@ public final class Entities {
         }
         @Override public void transform(Transform t) { for (int i = 0; i < pts.size(); i++) pts.set(i, t.apply(pts.get(i))); }
         @Override protected Entity newCopy() { Polyline p = new Polyline(pts, closed); p.filled = filled; return p; }
+        @Override public List<Vec2> grips() { return new ArrayList<>(pts); }
+        @Override public void moveGrip(int i, Vec2 to) { if (i >= 0 && i < pts.size()) pts.set(i, to); }
         @Override public double area() { return closed && pts.size() > 2 ? Math.abs(Geom.polygonArea(pts)) : Double.NaN; }
     }
 
@@ -73,6 +79,16 @@ public final class Entities {
         }
         @Override public void transform(Transform t) { c = t.apply(c); r *= t.scaleFactor(); }
         @Override protected Entity newCopy() { return new Circle(c, r); }
+        @Override public List<Vec2> grips() {
+            List<Vec2> l = new ArrayList<>(5);
+            l.add(c);
+            for (int q = 0; q < 4; q++) l.add(c.add(Vec2.polar(r, q * Math.PI / 2)));
+            return l;
+        }
+        @Override public void moveGrip(int i, Vec2 to) {
+            if (i == 0) c = to;
+            else if (to.dist(c) > Geom.EPS) r = to.dist(c);
+        }
         @Override public double area() { return Math.PI * r * r; }
     }
 
@@ -114,6 +130,18 @@ public final class Entities {
             end = Geom.normAngle(c.angleTo(e));
         }
         @Override protected Entity newCopy() { return new Arc(c, r, start, end); }
+        @Override public List<Vec2> grips() {
+            List<Vec2> l = new ArrayList<>(4);
+            l.add(startPoint()); l.add(endPoint()); l.add(c.add(Vec2.polar(r, start + sweep() / 2))); l.add(c);
+            return l;
+        }
+        @Override public void moveGrip(int i, Vec2 to) {
+            if (i == 3) { c = to; return; }
+            if (to.dist(c) < Geom.EPS) return;
+            if (i == 0) start = Geom.normAngle(c.angleTo(to));
+            else if (i == 1) end = Geom.normAngle(c.angleTo(to));
+            else r = to.dist(c);
+        }
     }
 
     // ----------------------------------------------------------------- POINT
@@ -212,6 +240,8 @@ public final class Entities {
             arc *= t.scaleFactor();
         }
         @Override protected Entity newCopy() { return new Cloud(pts, arc); }
+        @Override public List<Vec2> grips() { return new ArrayList<>(pts); }
+        @Override public void moveGrip(int i, Vec2 to) { if (i >= 0 && i < pts.size()) pts.set(i, to); }
         @Override public double area() { return pts.size() > 2 ? Math.abs(Geom.polygonArea(pts)) : Double.NaN; }
     }
 
@@ -252,5 +282,179 @@ public final class Entities {
             arrow *= t.scaleFactor();
         }
         @Override protected Entity newCopy() { return new Leader(pts, arrow); }
+        @Override public List<Vec2> grips() { return new ArrayList<>(pts); }
+        @Override public void moveGrip(int i, Vec2 to) { if (i >= 0 && i < pts.size()) pts.set(i, to); }
+    }
+
+    // ------------------------------------------------------------- DIMENSION
+    /**
+     * Dimension. The value is measured live from the definition points, so it stays correct
+     * when the dimension is stretched, moved or grip-edited.
+     */
+    public static final class Dim extends Entity {
+        public enum Kind { LINEAR, ALIGNED, RADIUS, DIAMETER }
+        public Kind kind;
+        /** LINEAR/ALIGNED: the two measured points. RADIUS/DIAMETER: p1 = centre, p2 = point on the circle. */
+        public Vec2 p1, p2;
+        /** Location: a point on the dimension line (linear/aligned) or the text position (radial). */
+        public Vec2 loc;
+        /** LINEAR only: direction of measurement in radians (0 = horizontal, π/2 = vertical). */
+        public double angle;
+        public double textHeight, arrow;
+        public int decimals;
+        /** Replaces the measured text when not empty; "<>" inside it stands for the measurement. */
+        public String override = "";
+
+        public Dim(Kind kind, Vec2 p1, Vec2 p2, Vec2 loc, double angle, double textHeight, int decimals) {
+            this.kind = kind; this.p1 = p1; this.p2 = p2; this.loc = loc; this.angle = angle;
+            this.textHeight = textHeight; this.arrow = textHeight; this.decimals = decimals;
+        }
+
+        private Vec2 dir() {
+            if (kind == Kind.ALIGNED) { Vec2 d = p2.sub(p1); return d.length() < Geom.EPS ? new Vec2(1, 0) : d.normalized(); }
+            return Vec2.polar(1, angle);
+        }
+
+        public double measurement() {
+            switch (kind) {
+                case RADIUS: return p1.dist(p2);
+                case DIAMETER: return 2 * p1.dist(p2);
+                default: return Math.abs(p2.sub(p1).dot(dir()));
+            }
+        }
+
+        public String text() {
+            String v = String.format(java.util.Locale.US, "%." + Math.max(0, decimals) + "f", measurement());
+            if (kind == Kind.RADIUS) v = "R" + v;
+            if (kind == Kind.DIAMETER) v = "\u00D8" + v;
+            if (override == null || override.isEmpty()) return v;
+            return override.replace("<>", v);
+        }
+
+        /** Dimension-line end points (where the arrows are). */
+        public Vec2[] dimLine() {
+            if (kind == Kind.RADIUS) {
+                Vec2 d = loc.sub(p1);
+                Vec2 u = d.length() < Geom.EPS ? p2.sub(p1).normalized() : d.normalized();
+                return new Vec2[]{p1, p1.add(u.mul(p1.dist(p2)))};
+            }
+            if (kind == Kind.DIAMETER) {
+                Vec2 d = loc.sub(p1);
+                Vec2 u = d.length() < Geom.EPS ? p2.sub(p1).normalized() : d.normalized();
+                double r = p1.dist(p2);
+                return new Vec2[]{p1.sub(u.mul(r)), p1.add(u.mul(r))};
+            }
+            Vec2 u = dir(), n = u.perp();
+            Vec2 d1 = p1.add(n.mul(loc.sub(p1).dot(n)));
+            Vec2 d2 = p2.add(n.mul(loc.sub(p2).dot(n)));
+            return new Vec2[]{d1, d2};
+        }
+
+        /** Text anchor (centre of the text baseline) and reading angle. */
+        public Vec2 textPos() {
+            if (kind == Kind.RADIUS || kind == Kind.DIAMETER) return loc;
+            Vec2[] dl = dimLine();
+            return dl[0].mid(dl[1]).add(textUp().mul(textHeight * 0.4));
+        }
+
+        public double textAngle() {
+            if (kind == Kind.RADIUS || kind == Kind.DIAMETER) return 0;
+            double a = Geom.normAngle(dir().angle());
+            if (a > Math.PI / 2 + 1e-9 && a <= 3 * Math.PI / 2 + 1e-9) a -= Math.PI;
+            return a;
+        }
+
+        private Vec2 textUp() { return Vec2.polar(1, textAngle()).perp(); }
+
+        @Override public String type() { return "DIMENSION"; }
+
+        @Override public List<Prim> prims() {
+            List<Prim> out = new ArrayList<>();
+            Vec2[] dl = dimLine();
+            out.add(new Prim.Seg(dl[0], dl[1]));
+            if (kind == Kind.LINEAR || kind == Kind.ALIGNED) {
+                Vec2 n = dir().perp();
+                double gap = textHeight * 0.3, ext = textHeight * 0.5;
+                for (Vec2[] pr : new Vec2[][]{{p1, dl[0]}, {p2, dl[1]}}) {
+                    Vec2 v = pr[1].sub(pr[0]);
+                    double len = v.length();
+                    Vec2 s = len < Geom.EPS ? n : v.mul(1 / len);
+                    if (len > gap) out.add(new Prim.Seg(pr[0].add(s.mul(gap)), pr[1].add(s.mul(ext))));
+                }
+                arrowHead(out, dl[0], dl[1]);
+                arrowHead(out, dl[1], dl[0]);
+            } else if (kind == Kind.RADIUS) {
+                arrowHead(out, dl[1], dl[0]);
+                if (loc.dist(p1) > dl[1].dist(p1)) out.add(new Prim.Seg(dl[1], loc));
+            } else {
+                arrowHead(out, dl[0], dl[1]);
+                arrowHead(out, dl[1], dl[0]);
+            }
+            return out;
+        }
+
+        /** Arrow at `tip` pointing away from `from` (two short lines). */
+        private void arrowHead(List<Prim> out, Vec2 tip, Vec2 from) {
+            if (tip.dist(from) < Geom.EPS || arrow <= 0) return;
+            double a = tip.angleTo(from);
+            out.add(new Prim.Seg(tip, tip.add(Vec2.polar(arrow, a + Math.toRadians(15)))));
+            out.add(new Prim.Seg(tip, tip.add(Vec2.polar(arrow, a - Math.toRadians(15)))));
+        }
+
+        /** Filled arrowhead triangles for rendering. */
+        public List<Vec2[]> arrowHeads() {
+            List<Vec2[]> l = new ArrayList<>();
+            Vec2[] dl = dimLine();
+            Vec2[][] pairs = kind == Kind.RADIUS ? new Vec2[][]{{dl[1], dl[0]}} : new Vec2[][]{{dl[0], dl[1]}, {dl[1], dl[0]}};
+            for (Vec2[] pr : pairs) {
+                if (pr[0].dist(pr[1]) < Geom.EPS) continue;
+                double a = pr[0].angleTo(pr[1]);
+                l.add(new Vec2[]{pr[0], pr[0].add(Vec2.polar(arrow, a + Math.toRadians(15))), pr[0].add(Vec2.polar(arrow, a - Math.toRadians(15)))});
+            }
+            return l;
+        }
+
+        @Override public BBox bounds() {
+            BBox b = new BBox();
+            for (Prim p : prims()) b.add(p.bounds());
+            Vec2 tp = textPos();
+            double w = text().length() * textHeight * 0.6;
+            b.add(tp.add(new Vec2(-w / 2 - textHeight, -textHeight)));
+            b.add(tp.add(new Vec2(w / 2 + textHeight, textHeight * 1.5)));
+            return b;
+        }
+
+        @Override public double distance(Vec2 q) {
+            Vec2 d = q.sub(textPos()).rotate(-textAngle());
+            double w = text().length() * textHeight * 0.6;
+            if (Math.abs(d.x) <= w / 2 && d.y >= 0 && d.y <= textHeight) return 0;
+            return super.distance(q);
+        }
+
+        @Override public void keyPoints(List<KeyPoint> out) {
+            out.add(new KeyPoint(p1, kind == Kind.RADIUS || kind == Kind.DIAMETER ? SnapType.CENTER : SnapType.ENDPOINT));
+            out.add(new KeyPoint(p2, SnapType.ENDPOINT));
+            Vec2[] dl = dimLine();
+            out.add(new KeyPoint(dl[0], SnapType.ENDPOINT));
+            out.add(new KeyPoint(dl[1], SnapType.ENDPOINT));
+        }
+
+        @Override public List<Vec2> grips() { List<Vec2> l = new ArrayList<>(3); l.add(p1); l.add(p2); l.add(loc); return l; }
+        @Override public void moveGrip(int i, Vec2 to) { if (i == 0) p1 = to; else if (i == 1) p2 = to; else if (i == 2) loc = to; }
+
+        @Override public void transform(Transform t) {
+            p1 = t.apply(p1); p2 = t.apply(p2); loc = t.apply(loc);
+            angle = t.applyVector(Vec2.polar(1, angle)).angle();
+            textHeight *= t.scaleFactor();
+            arrow *= t.scaleFactor();
+        }
+
+        @Override protected Entity newCopy() {
+            Dim d = new Dim(kind, p1, p2, loc, angle, textHeight, decimals);
+            d.arrow = arrow; d.override = override;
+            return d;
+        }
+
+        @Override public double length() { return Double.NaN; }
     }
 }

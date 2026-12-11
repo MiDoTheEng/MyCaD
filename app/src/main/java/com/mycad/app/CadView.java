@@ -30,10 +30,11 @@ import java.util.List;
  * and is applied in double precision before handing floats to Skia, so large project
  * coordinates (e.g. site grids at 500 000 mm) do not jitter.
  *
- * Gestures: two fingers pan / pinch-zoom · tap = pick point or select · one-finger drag =
- * window (→) / crossing (←) selection when idle, or an offset aiming cursor while a command
- * asks for a point · mouse wheel zoom · middle-drag pan · right-click = Enter · stylus / mouse
- * hover shows the crosshair and snap markers. Redraws only on input (no render loop) to save battery.
+ * Gestures: two fingers pan / pinch-zoom · tap = pick a point or select · press-drag-lift while a
+ * command asks for points = first point where you press, second where you lift (LINE, CIRCLE,
+ * RECTANGLE, MOVE …) · drag when idle = window (→) / crossing (←) selection · drag a grip of a
+ * selected object to edit it · mouse wheel zoom · middle-drag pan · right-click = Enter · stylus /
+ * mouse hover shows the crosshair and snap markers. Redraws only on input (battery).
  */
 final class CadView extends View {
 
@@ -53,13 +54,16 @@ final class CadView extends View {
     private boolean cursorVisible;
 
     // gesture state
-    private static final int NONE = 0, TAP = 1, WINDOW = 2, AIM = 3, PAN = 4, MOUSE_PAN = 5;
+    private static final int NONE = 0, TAP = 1, WINDOW = 2, STROKE = 3, PAN = 4, MOUSE_PAN = 5, GRIP = 6, IGNORE = 7;
     private int mode = NONE;
     private float downX, downY, lastX, lastY;
     private float gLastMidX, gLastMidY, gLastDist;
     private boolean fingerInput;
     private final float touchSlop;
-    private final float aimOffset;
+    // grip drag
+    private Entity gripEntity;
+    private int gripIndex;
+    private Vec2 gripBase;
 
     // paints, reused (no allocations while drawing)
     private final Renderer rend = new Renderer();
@@ -86,7 +90,6 @@ final class CadView extends View {
         super(c);
         density = c.getResources().getDisplayMetrics().density;
         touchSlop = ViewConfiguration.get(c).getScaledTouchSlop();
-        aimOffset = 70 * density;
         setFocusable(true);
         setFocusableInTouchMode(false);
         setBackgroundColor(Ui.BG_CANVAS);
@@ -184,12 +187,20 @@ final class CadView extends View {
     private double apertureWorld() { return (fingerInput ? 26 : 14) * density / scale; }
 
     // ----------------------------------------------------------------- input
+    private boolean wantsPoint() {
+        com.mycad.core.cmd.Cmd a = doc.proc.active();
+        return a != null && !a.selecting() && !a.picksObjects();
+    }
+
     private void updateCursor(float px, float py) {
         if (doc == null) return;
         CommandProcessor p = doc.proc;
         Vec2 raw = toWorld(px, py);
-        Vec2 base = p.active() != null && !p.active().selecting() ? p.active().base() : null;
-        if (p.active() != null && !p.active().selecting()) {
+        Vec2 base = null;
+        boolean snapOn = false;
+        if (mode == GRIP) { base = gripBase; snapOn = true; }
+        else if (wantsPoint()) { base = p.active().base(); snapOn = true; }
+        if (snapOn) {
             snap = SnapEngine.resolve(doc.drawing(), raw, apertureWorld(), base, p.snap);
             cursor = snap.p;
         } else {
@@ -213,7 +224,7 @@ final class CadView extends View {
     private void tapAt(float x, float y) {
         CommandProcessor p = doc.proc;
         if (p.active() != null && !p.active().selecting()) {
-            updateCursor(x, y);
+            updateCursor(x, y);          // raw for object picks, snapped for points
             commitPoint();
         } else {
             Vec2 w = toWorld(x, y);
@@ -249,6 +260,43 @@ final class CadView extends View {
         return super.onGenericMotionEvent(e);
     }
 
+    /** Grip under the screen point among selected objects, or false. */
+    private boolean hitGrip(float x, float y) {
+        if (doc.proc.active() != null || doc.proc.selection.isEmpty()) return false;
+        float tol = (fingerInput ? 22 : 14) * density;
+        double best = tol;
+        gripEntity = null;
+        int n = 0;
+        for (Long id : doc.proc.selection) {
+            if (n++ > 200) break;
+            Entity en = doc.drawing().get(id);
+            if (en == null || !doc.drawing().isEditable(en)) continue;
+            List<Vec2> g = en.grips();
+            for (int i = 0; i < g.size(); i++) {
+                double d = Math.hypot(sx(g.get(i).x) - x, sy(g.get(i).y) - y);
+                if (d <= best) { best = d; gripEntity = en; gripIndex = i; gripBase = g.get(i); }
+            }
+        }
+        return gripEntity != null;
+    }
+
+    /** A drag has started while a command wants points: the press point becomes a point. */
+    private void beginStroke() {
+        CommandProcessor p = doc.proc;
+        updateCursor(downX, downY);
+        Vec2 start = cursor;
+        Vec2 base = p.active().base();
+        if (base == null) {
+            p.point(start);
+        } else if (p.active().chains() && Math.hypot(sx(base.x) - downX, sy(base.y) - downY) > (fingerInput ? 26 : 14) * density) {
+            String name = p.active().name();
+            p.enter();                 // finish the current chain
+            p.run(name);               // and start a new one where the stroke begins
+            p.point(start);
+        }
+        if (host != null) host.onEdited();
+    }
+
     @Override public boolean onTouchEvent(MotionEvent e) {
         if (doc == null) return false;
         int action = e.getActionMasked();
@@ -267,8 +315,10 @@ final class CadView extends View {
                 mode = NONE;
                 return true;
             }
-            mode = mouse && (buttons & MotionEvent.BUTTON_TERTIARY) != 0 ? MOUSE_PAN : TAP;
-            if (!fingerInput) updateCursor(e.getX(), e.getY());
+            if (mouse && (buttons & MotionEvent.BUTTON_TERTIARY) != 0) { mode = MOUSE_PAN; return true; }
+            if (hitGrip(downX, downY)) { mode = GRIP; updateCursor(downX, downY); invalidate(); return true; }
+            mode = TAP;
+            updateCursor(downX, downY);
             invalidate();
             return true;
         }
@@ -304,19 +354,17 @@ final class CadView extends View {
                 invalidate();
                 return true;
             }
-            if (mode == TAP && Math.hypot(x - downX, y - downY) > touchSlop) {
-                boolean wantsPoint = doc.proc.active() != null && !doc.proc.active().selecting();
-                mode = wantsPoint ? AIM : WINDOW;
+            if (mode == TAP && Math.hypot(x - downX, y - downY) > touchSlop && e.getPointerCount() == 1) {
+                com.mycad.core.cmd.Cmd a = doc.proc.active();
+                if (wantsPoint()) { mode = STROKE; beginStroke(); }
+                else if (a != null && a.picksObjects()) mode = IGNORE;
+                else mode = WINDOW;
             }
-            if (mode == AIM) {
-                float off = fingerInput ? aimOffset : 0;
-                updateCursor(x, y - off);
+            if (mode == STROKE || mode == GRIP) {
+                updateCursor(x, y);
                 invalidate();
             } else if (mode == WINDOW) {
                 lastX = x; lastY = y;
-                if (!fingerInput) updateCursor(x, y);
-                invalidate();
-            } else if (!fingerInput) {
                 updateCursor(x, y);
                 invalidate();
             }
@@ -326,20 +374,32 @@ final class CadView extends View {
         if (action == MotionEvent.ACTION_UP) {
             float x = e.getX(), y = e.getY();
             if (mode == TAP) tapAt(x, y);
-            else if (mode == AIM) { commitPoint(); invalidate(); }
-            else if (mode == WINDOW) {
+            else if (mode == STROKE) {
+                updateCursor(x, y);
+                if (wantsPoint()) commitPoint();
+                invalidate();
+            } else if (mode == GRIP) {
+                updateCursor(x, y);
+                if (Math.hypot(x - downX, y - downY) > touchSlop && cursor != null) {
+                    doc.proc.gripEdit(gripEntity, gripIndex, cursor);
+                    if (host != null) host.onEdited();
+                }
+                gripEntity = null;
+                snap = null;
+                invalidate();
+            } else if (mode == WINDOW) {
                 Vec2 a = toWorld(downX, downY), b = toWorld(x, y);
                 boolean crossing = x < downX;
                 doc.proc.selectBox(BBox.of(a, b), crossing);
                 if (host != null) host.onEdited();
                 invalidate();
             }
-            if (fingerInput) cursorVisible = mode == AIM && doc.proc.active() != null;
+            if (fingerInput) cursorVisible = wantsPoint();
             mode = NONE;
             return true;
         }
 
-        if (action == MotionEvent.ACTION_CANCEL) { mode = NONE; invalidate(); return true; }
+        if (action == MotionEvent.ACTION_CANCEL) { mode = NONE; gripEntity = null; invalidate(); return true; }
         return true;
     }
 
@@ -372,10 +432,8 @@ final class CadView extends View {
                 Entity e = d.get(id);
                 if (e == null || !d.isVisible(e)) continue;
                 rend.draw(c, e, pSel);
-                kp.clear();
-                e.keyPoints(kp);
-                for (Entity.KeyPoint k : kp) {
-                    float x = sx(k.p.x), y = sy(k.p.y);
+                for (Vec2 k : e.grips()) {
+                    float x = sx(k.x), y = sy(k.y);
                     c.drawRect(x - g, y - g, x + g, y + g, pGrip);
                 }
             }
@@ -388,6 +446,12 @@ final class CadView extends View {
             doc.proc.preview(previewList);
         }
         for (Entity e : previewList) rend.draw(c, e, pPrev);
+        if (mode == GRIP && gripEntity != null && cursor != null) {
+            Entity ghost = gripEntity.snapshot();
+            ghost.moveGrip(gripIndex, cursor);
+            rend.draw(c, ghost, pPrev);
+            c.drawLine(sx(gripBase.x), sy(gripBase.y), sx(cursor.x), sy(cursor.y), pTrack);
+        }
 
         if (mode == WINDOW) drawWindow(c);
         drawUcs(c);
@@ -453,7 +517,7 @@ final class CadView extends View {
 
     private void drawCursor(Canvas c) {
         float x = sx(cursor.x), y = sy(cursor.y);
-        boolean picking = doc.proc.active() != null && !doc.proc.active().selecting();
+        boolean picking = wantsPoint() || mode == GRIP;
         float arm = picking ? 40 * density : 0;
         if (arm > 0) {
             c.drawLine(x - arm, y, x + arm, y, pCross);
@@ -462,8 +526,9 @@ final class CadView extends View {
         float box = 5 * density;
         c.drawRect(x - box, y - box, x + box, y + box, pCross);
 
-        if (snap != null && snap.trackingAngle != null && doc.proc.active() != null && doc.proc.active().base() != null) {
-            Vec2 b = doc.proc.active().base();
+        Vec2 tb = mode == GRIP ? gripBase : (doc.proc.active() != null ? doc.proc.active().base() : null);
+        if (snap != null && snap.trackingAngle != null && tb != null) {
+            Vec2 b = tb;
             Vec2 far = b.add(Vec2.polar(1e6 / Math.max(scale, 1e-9), snap.trackingAngle));
             c.drawLine(sx(b.x), sy(b.y), sx(far.x), sy(far.y), pTrack);
         }

@@ -29,6 +29,7 @@ final class Commands {
         private final List<Vec2> pts = new ArrayList<>();
         private int segments = 0;
         @Override public String name() { return "LINE"; }
+        @Override public boolean chains() { return true; }
         @Override public String prompt() {
             if (pts.isEmpty()) return "Specify first point:";
             return pts.size() >= 3 ? "Specify next point or [Close/Undo]:" : "Specify next point or [Undo]:";
@@ -63,6 +64,7 @@ final class Commands {
     static final class PlineCmd extends Cmd {
         private final List<Vec2> pts = new ArrayList<>();
         @Override public String name() { return "PLINE"; }
+        @Override public boolean chains() { return true; }
         @Override public String prompt() {
             return pts.isEmpty() ? "Specify start point:" : "Specify next point or [Close/Undo], Enter to finish:";
         }

@@ -98,6 +98,12 @@ public final class DxfWriter {
                         g(sb, 50, n(Math.toDegrees(a.start))); g(sb, 51, n(Math.toDegrees(a.start + a.sweep)));
                     }
                 }
+                if (e instanceof Entities.Dim) {
+                    Entities.Dim dm = (Entities.Dim) e;
+                    head(sb, "TEXT", e); xy(sb, 10, dm.textPos()); g(sb, 40, n(dm.textHeight)); g(sb, 1, dm.text());
+                    if (Math.abs(dm.textAngle()) > 1e-12) g(sb, 50, n(Math.toDegrees(dm.textAngle())));
+                    g(sb, 72, "1"); xy(sb, 11, dm.textPos());
+                }
                 exploded.add(e.type());
             }
             written++;

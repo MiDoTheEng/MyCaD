@@ -141,8 +141,11 @@ public class MainActivity extends Activity implements CadView.Host, CommandProce
         tabsRow = Ui.row(this);
         tabsScroll.addView(tabsRow);
         top.addView(tabsScroll, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        TextView plus = Ui.button(this, "+", v -> newDrawing());
-        top.addView(plus, Ui.wrap(this, 3));
+        top.addView(Ui.button(this, "+ New", v -> newDrawing()), Ui.wrap(this, 3));
+        top.addView(Ui.button(this, "Open", v -> openDialog()), Ui.wrap(this, 3));
+        TextView saveBtn = Ui.button(this, "💾 Save", v -> save(cur, false));
+        saveBtn.setOnLongClickListener(v -> { save(cur, true); return true; });
+        top.addView(saveBtn, Ui.wrap(this, 3));
         root.addView(top);
 
         // --- ribbon
@@ -272,7 +275,8 @@ public class MainActivity extends Activity implements CadView.Host, CommandProce
                 {"LINE", "LINE"}, {"PLINE", "PLINE"}, {"CIRCLE", "CIRCLE"}, {"ARC", "ARC"}, {"RECT", "RECTANGLE"},
                 {"POLYGON", "POLYGON"}, {"POINT", "POINT"}, {"TEXT", "TEXT"}, {"—", null},
                 {"MOVE", "MOVE"}, {"COPY", "COPY"}, {"ROTATE", "ROTATE"}, {"SCALE", "SCALE"}, {"MIRROR", "MIRROR"},
-                {"ERASE", "ERASE"}, {"—", null}, {"DIST", "DIST"}, {"AREA", "AREA"}, {"CALIB", "CALIBRATE"},
+                {"ERASE", "ERASE"}, {"OFFSET", "OFFSET"}, {"TRIM", "TRIM"}, {"EXTEND", "EXTEND"}, {"FILLET", "FILLET"},
+                {"STRETCH", "STRETCH"}, {"—", null}, {"DIM", "DIMLINEAR"}, {"DIM R", "DIMRADIUS"}, {"DIST", "DIST"}, {"AREA", "AREA"}, {"CALIB", "CALIBRATE"},
                 {"CLOUD", "REVCLOUD"}, {"LEADER", "LEADER"}};
         for (String[] t : tools) {
             if (t[1] == null) {
@@ -329,7 +333,11 @@ public class MainActivity extends Activity implements CadView.Host, CommandProce
                 group("Draw", cmdBtn("Line", "LINE"), cmdBtn("Polyline", "PLINE"), cmdBtn("Circle", "CIRCLE"),
                         cmdBtn("Arc 3P", "ARC"), cmdBtn("Rectangle", "RECTANGLE"), cmdBtn("Polygon", "POLYGON"), cmdBtn("Point", "POINT"));
                 group("Modify", cmdBtn("Move", "MOVE"), cmdBtn("Copy", "COPY"), cmdBtn("Rotate", "ROTATE"),
-                        cmdBtn("Scale", "SCALE"), cmdBtn("Mirror", "MIRROR"), cmdBtn("Erase", "ERASE"));
+                        cmdBtn("Scale", "SCALE"), cmdBtn("Mirror", "MIRROR"), cmdBtn("Stretch", "STRETCH"), cmdBtn("Erase", "ERASE"));
+                group("Edit geometry", cmdBtn("Offset", "OFFSET"), cmdBtn("Trim", "TRIM"), cmdBtn("Extend", "EXTEND"),
+                        cmdBtn("Fillet", "FILLET"), cmdBtn("Chamfer", "CHAMFER"), cmdBtn("Break", "BREAK"),
+                        cmdBtn("Join", "JOIN"), cmdBtn("Explode", "EXPLODE"));
+                group("Array", cmdBtn("Rectangular", "ARRAYRECT"), cmdBtn("Polar", "ARRAYPOLAR"));
                 group("Edit", Ui.button(this, "Undo", v -> { cur.proc.doUndo(); afterAction(); }),
                         Ui.button(this, "Redo", v -> { cur.proc.doRedo(); afterAction(); }));
                 group("Select", Ui.button(this, "All", v -> { cur.proc.selectAll(); afterAction(); }),
@@ -337,9 +345,11 @@ public class MainActivity extends Activity implements CadView.Host, CommandProce
                 break;
             case "Annotate":
                 group("Text", cmdBtn("Text", "TEXT"));
+                group("Dimensions", cmdBtn("Linear", "DIMLINEAR"), cmdBtn("Aligned", "DIMALIGNED"),
+                        cmdBtn("Radius", "DIMRADIUS"), cmdBtn("Diameter", "DIMDIAMETER"));
                 group("Markup", cmdBtn("Rev. cloud", "REVCLOUD"), cmdBtn("Leader + note", "LEADER"));
                 group("Measure", cmdBtn("Distance", "DIST"), cmdBtn("Area", "AREA"), cmdBtn("Calibrate", "CALIBRATE"));
-                info("Coming in the CAD-engine phase", "MTEXT, dimensions, hatch, blocks.");
+                info("Coming next", "MTEXT, hatch, blocks, dimension styles.");
                 break;
             case "View":
                 group("Zoom", Ui.button(this, "Extents", v -> view.zoomExtents()),
@@ -544,7 +554,7 @@ public class MainActivity extends Activity implements CadView.Host, CommandProce
             prop("Objects", String.valueOf(d.size()));
             prop("Units", d.units.name().toLowerCase(Locale.US));
             prop("Current layer", d.currentLayer);
-            TextView hint = Ui.label(this, "Tap objects to select. Drag → window, ← crossing. Two fingers pan / zoom.", 11, Ui.TEXT_DIM);
+            TextView hint = Ui.label(this, "Tap objects to select · drag → window, ← crossing · drag a blue grip to edit · in a command, press-drag-lift draws · two fingers pan / zoom.", 11, Ui.TEXT_DIM);
             hint.setPadding(Ui.dp(this, 8), Ui.dp(this, 6), Ui.dp(this, 8), Ui.dp(this, 4));
             propsBox.addView(hint);
             return;
@@ -891,12 +901,20 @@ public class MainActivity extends Activity implements CadView.Host, CommandProce
     private void buildTabs() {
         tabsRow.removeAllViews();
         for (Doc d : docs) {
+            LinearLayout tab = Ui.row(this);
+            tab.setPadding(Ui.dp(this, 10), 0, Ui.dp(this, 2), 0);
+            if (d == cur) tab.setBackground(Ui.rect(Ui.BG_PANEL, Ui.dp(this, 3), Ui.ACCENT, 0));
             TextView t = Ui.label(this, d.name + (d.dirty() ? " *" : ""), 13, d == cur ? Ui.TEXT : Ui.TEXT_DIM);
-            t.setPadding(Ui.dp(this, 12), Ui.dp(this, 8), Ui.dp(this, 12), Ui.dp(this, 8));
-            if (d == cur) t.setBackground(Ui.rect(Ui.BG_PANEL, Ui.dp(this, 3), Ui.ACCENT, 0));
+            t.setPadding(0, Ui.dp(this, 8), Ui.dp(this, 4), Ui.dp(this, 8));
             t.setOnClickListener(v -> switchTo(d));
-            t.setOnLongClickListener(v -> { closeDoc(d); return true; });
-            tabsRow.addView(t);
+            tab.addView(t);
+            TextView x = Ui.label(this, "✕", 14, Ui.TEXT_DIM);
+            x.setPadding(Ui.dp(this, 8), Ui.dp(this, 6), Ui.dp(this, 8), Ui.dp(this, 6));
+            x.setOnClickListener(v -> closeDoc(d));
+            tab.addView(x);
+            tab.setOnClickListener(v -> switchTo(d));
+            LinearLayout.LayoutParams lp = Ui.wrap(this, 2);
+            tabsRow.addView(tab, lp);
         }
     }
 

@@ -107,9 +107,25 @@ public final class DxfReader {
                 readEntity(p.value, t, d, rep);
             }
         }
+        sizeDimensions(d, rep);
         d.reindex();
         if (rep.skipped.containsKey("INSERT")) rep.notes.add("Block references (INSERT) need block support, planned for the CAD-engine phase.");
         return new Result(d, rep);
+    }
+
+    /** DXF dimension styles are not read yet: give imported dimensions a size relative to the drawing. */
+    private static void sizeDimensions(Drawing d, Report rep) {
+        com.mycad.core.geom.BBox ext = new com.mycad.core.geom.BBox();
+        boolean any = false;
+        for (Entity e : d.all()) { if (e instanceof Entities.Dim) any = true; else ext.add(e.bounds()); }
+        if (!any) return;
+        double h = ext.isEmpty() ? 2.5 : Math.max(ext.width(), ext.height()) / 150;
+        int dec = d.units == Units.MILLIMETERS ? 0 : 2;
+        for (Entity e : d.all()) if (e instanceof Entities.Dim) {
+            Entities.Dim dm = (Entities.Dim) e;
+            dm.textHeight = h; dm.arrow = h; dm.decimals = dec;
+        }
+        rep.note("Dimension styles are not imported yet: dimensions use a default text size; values are re-measured from their points.");
     }
 
     private static Units units(int code, Report rep) {
@@ -244,6 +260,25 @@ public final class DxfReader {
                 }
                 if ((flags & (8 | 16 | 64)) != 0) { rep.skip("POLYLINE (3D / mesh)"); break; }
                 addPolyline(pts, bulges, (flags & 1) != 0, b, d, rep, "POLYLINE");
+                break;
+            }
+            case "DIMENSION": {
+                int dt = (int) dbl(b, 70, 0) & 7;
+                Entities.Dim dm = null;
+                String ov = str(b, 1, "");
+                if (dt == 0 || dt == 1) {
+                    Vec2 p1 = xy(b, 13), p2 = xy(b, 14), loc = xy(b, 10);
+                    dm = new Entities.Dim(dt == 0 ? Entities.Dim.Kind.LINEAR : Entities.Dim.Kind.ALIGNED, p1, p2, loc,
+                            Math.toRadians(dbl(b, 50, 0)), 0, 2);
+                } else if (dt == 4) {
+                    dm = new Entities.Dim(Entities.Dim.Kind.RADIUS, xy(b, 10), xy(b, 15), xy(b, 11), 0, 0, 2);
+                } else if (dt == 3) {
+                    Vec2 a = xy(b, 15), c = xy(b, 10);
+                    dm = new Entities.Dim(Entities.Dim.Kind.DIAMETER, a.mid(c), a, xy(b, 11), 0, 0, 2);
+                }
+                if (dm == null) { rep.skip("DIMENSION (angular/ordinate)"); break; }
+                if (!ov.isEmpty() && !ov.equals("<>")) dm.override = ov.replaceAll("\\\\[A-Za-z][^;]*;", "").replace("{", "").replace("}", "");
+                common(dm, b, d); d.add(dm); rep.imp("DIMENSION");
                 break;
             }
             default:

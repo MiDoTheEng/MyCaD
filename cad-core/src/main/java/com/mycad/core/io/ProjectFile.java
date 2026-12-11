@@ -75,6 +75,12 @@ public final class ProjectFile {
             List<Object> pts = new ArrayList<>();
             for (Vec2 v : c.pts) pts.add(pt(v));
             m.put("points", pts); m.put("arc", c.arc);
+        } else if (e instanceof Entities.Dim) {
+            Entities.Dim dm = (Entities.Dim) e;
+            m.put("kind", dm.kind.name()); m.put("p1", pt(dm.p1)); m.put("p2", pt(dm.p2)); m.put("loc", pt(dm.loc));
+            m.put("angle", dm.angle); m.put("textHeight", dm.textHeight); m.put("arrow", dm.arrow);
+            m.put("decimals", dm.decimals);
+            if (dm.override != null && !dm.override.isEmpty()) m.put("override", dm.override);
         } else if (e instanceof Entities.Leader) {
             Entities.Leader l = (Entities.Leader) e;
             List<Object> pts = new ArrayList<>();
@@ -147,6 +153,14 @@ public final class ProjectFile {
                 case "CIRCLE": e = new Entities.Circle(pt(m.get("center")), num(m.get("radius"))); break;
                 case "ARC": e = new Entities.Arc(pt(m.get("center")), num(m.get("radius")), num(m.get("start")), num(m.get("end"))); break;
                 case "POINT": e = new Entities.Point(pt(m.get("p"))); break;
+                case "DIMENSION": {
+                    Entities.Dim dm = new Entities.Dim(Entities.Dim.Kind.valueOf(String.valueOf(m.get("kind"))), pt(m.get("p1")), pt(m.get("p2")),
+                            pt(m.get("loc")), num(m.get("angle")), num(m.get("textHeight")), (int) num(m.get("decimals")));
+                    if (m.get("arrow") != null) dm.arrow = num(m.get("arrow"));
+                    if (m.get("override") != null) dm.override = String.valueOf(m.get("override"));
+                    e = dm;
+                    break;
+                }
                 case "TEXT": e = new Entities.Text(pt(m.get("p")), num(m.get("height")), num(m.get("rotation")), String.valueOf(m.get("text"))); break;
                 default:
                     warnings.add("Unsupported entity type " + type + " (id " + m.get("id") + ") could not be loaded.");

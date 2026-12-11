@@ -96,6 +96,20 @@ public abstract class Entity {
         return false;
     }
 
+    /** Grip points shown when selected; dragging one calls {@link #moveGrip}. */
+    public List<Vec2> grips() {
+        List<Vec2> l = new ArrayList<>();
+        for (KeyPoint k : keyPoints()) l.add(k.p);
+        return l;
+    }
+
+    /** Moves grip i to `to`. Default: moves the whole entity. Mutates this entity (use on a snapshot). */
+    public void moveGrip(int i, Vec2 to) {
+        List<Vec2> g = grips();
+        if (i < 0 || i >= g.size()) return;
+        transform(com.mycad.core.geom.Transform.translate(to.sub(g.get(i))));
+    }
+
     public List<KeyPoint> keyPoints() {
         List<KeyPoint> l = new ArrayList<>();
         keyPoints(l);

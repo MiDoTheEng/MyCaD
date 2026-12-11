@@ -107,6 +107,8 @@ final class Renderer {
             c.drawLine(x, y - s, x, y + s, p);
         } else if (e instanceof Entities.Text) {
             drawText(c, (Entities.Text) e, p);
+        } else if (e instanceof Entities.Dim) {
+            drawDim(c, (Entities.Dim) e, p);
         } else {
             // generic: CLOUD, LEADER and future types draw their primitives
             for (Prim pr : e.prims()) {
@@ -130,6 +132,40 @@ final class Renderer {
                 }
             }
         }
+    }
+
+    private void drawDim(Canvas c, Entities.Dim d, Paint p) {
+        for (Prim pr : d.prims()) {
+            Prim.Seg s = (Prim.Seg) pr;
+            c.drawLine(sx(s.a.x), sy(s.a.y), sx(s.b.x), sy(s.b.y), p);
+        }
+        Paint fp = p == ent ? fill : p;
+        Paint.Style old = fp.getStyle();
+        fp.setStyle(Paint.Style.FILL);
+        for (Vec2[] h : d.arrowHeads()) {
+            path.reset();
+            path.moveTo(sx(h[0].x), sy(h[0].y));
+            path.lineTo(sx(h[1].x), sy(h[1].y));
+            path.lineTo(sx(h[2].x), sy(h[2].y));
+            path.close();
+            c.drawPath(path, fp);
+        }
+        float size = (float) (d.textHeight * scale * CAP_TO_EM);
+        if (size >= 2f && size < 4000) {
+            Paint tp = p == ent ? text : p;
+            float oldSize = tp.getTextSize();
+            tp.setTextSize(size);
+            String s = d.text();
+            float w = tp.measureText(s);
+            Vec2 at = d.textPos();
+            float x = sx(at.x), y = sy(at.y);
+            c.save();
+            c.rotate((float) -Math.toDegrees(d.textAngle()), x, y);
+            c.drawText(s, x - w / 2, y, tp);
+            c.restore();
+            tp.setTextSize(oldSize);
+        }
+        fp.setStyle(old);
     }
 
     private void arc(Canvas c, Vec2 center, double radius, double start, double sweep, Paint p) {
