@@ -1197,10 +1197,22 @@ public class MainActivity extends Activity implements CadView.Host, CommandProce
                 if (in == null) throw new IOException("Cannot open the file.");
                 byte[] bytes = readAll(in);
                 String head = new String(bytes, 0, Math.min(6, bytes.length), StandardCharsets.ISO_8859_1);
-                if (head.startsWith("AC10") || head.startsWith("AC1.") || head.startsWith("AC2")) {
-                    runOnUiThread(() -> alert("DWG is not supported yet",
-                            name + " is an AutoCAD DWG file. MyCaD can't read DWG yet (it needs a DWG library).\n\n"
-                            + "For now, ask for the drawing as DXF or DWF/DWFx, or save it as DXF from AutoCAD (SAVEAS → DXF)."));
+                if (DwgConverter.isDwg(bytes)) {
+                    String ver = DwgConverter.version(bytes);
+                    runOnUiThread(() -> toast("Converting " + ver + " DWG on the tablet …"));
+                    long t0 = System.currentTimeMillis();
+                    byte[] dxf = DwgConverter.toDxf(this, bytes);
+                    DxfReader.Result r = DxfReader.read(new StringReader(decode(dxf)));
+                    long secs = Math.max(1, (System.currentTimeMillis() - t0) / 1000);
+                    runOnUiThread(() -> {
+                        Doc d = newDoc(r.drawing, name.replaceAll("(?i)\\.dwg$", ""));
+                        d.savedRevision = -1;
+                        d.proc.say("Opened " + name + " (" + ver + ", " + r.drawing.size() + " objects, " + secs + " s).");
+                        switchTo(d);
+                        view.post(view::zoomExtents);
+                        alert("Opened DWG — " + ver, "Converted on the tablet with LibreDWG.\n\n" + r.report.summary()
+                                + "\n\nSave stores it as DXF + MyCaD in " + Storage.SHOWN_PATH + " (the original DWG is unchanged).");
+                    });
                     return;
                 }
                 if (head.startsWith("{")) {

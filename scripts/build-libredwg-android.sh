@@ -28,7 +28,7 @@ build_abi() {
   export CC="$TC/bin/$cc" AR="$TC/bin/llvm-ar" RANLIB="$TC/bin/llvm-ranlib" STRIP="$TC/bin/llvm-strip"
   export CFLAGS="-O2 -fPIE" LDFLAGS="-pie"
   "$WORK/libredwg-$VERSION/configure" --host="$triple" --disable-shared --enable-static --disable-bindings \
-      --disable-python --disable-dependency-tracking --enable-release --disable-json -q \
+      --disable-python --disable-dependency-tracking --enable-release --disable-json --disable-werror --disable-Werror --enable-compile-warnings=no -q \
       || { cat config.log | tail -80; exit 1; }
   make -j"$(nproc)" -C src >/dev/null
   make -j"$(nproc)" -C programs dwg2dxf >/dev/null
