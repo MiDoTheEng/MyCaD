@@ -1,0 +1,48 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.mycad.app'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.mycad.app'
+        minSdk 29          // Android 10
+        targetSdk 34
+        versionCode 1
+        versionName '0.1.0'
+    }
+
+    // Fixed key kept in the project so every new build installs over the previous one.
+    signingConfigs {
+        mycad {
+            storeFile file('mycad.keystore')
+            storePassword 'mycadapp'
+            keyAlias 'mycad'
+            keyPassword 'mycadapp'
+        }
+    }
+
+    buildTypes {
+        debug { signingConfig signingConfigs.mycad }
+        release {
+            signingConfig signingConfigs.mycad
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_11
+        targetCompatibility JavaVersion.VERSION_11
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}
+
+dependencies {
+    implementation project(':cad-core')
+}

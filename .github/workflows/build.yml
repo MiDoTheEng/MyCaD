@@ -1,0 +1,40 @@
+name: Build MyCaD APK
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Run CAD engine tests
+        run: gradle :cad-core:test --no-daemon --stacktrace
+
+      - name: Build the APK
+        run: |
+          gradle :app:assembleDebug --no-daemon --stacktrace
+          mkdir -p out
+          cp app/build/outputs/apk/debug/app-debug.apk out/MyCaD.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MyCaD-APK
+          path: out/MyCaD.apk
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-report
+          path: cad-core/build/reports/tests/test/
