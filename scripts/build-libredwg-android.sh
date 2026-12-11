@@ -24,10 +24,10 @@ fi
 build_abi() {
   local abi="$1" triple="$2" cc="$3"
   local dir="$WORK/build-$abi"
-  rm -rf "$dir"; cp -r "$WORK/libredwg-$VERSION" "$dir"; cd "$dir"
+  rm -rf "$dir"; mkdir -p "$dir"; cd "$dir"     # out-of-tree build keeps the source timestamps intact
   export CC="$TC/bin/$cc" AR="$TC/bin/llvm-ar" RANLIB="$TC/bin/llvm-ranlib" STRIP="$TC/bin/llvm-strip"
   export CFLAGS="-O2 -fPIE" LDFLAGS="-pie"
-  ./configure --host="$triple" --disable-shared --enable-static --disable-bindings \
+  "$WORK/libredwg-$VERSION/configure" --host="$triple" --disable-shared --enable-static --disable-bindings \
       --disable-python --disable-dependency-tracking --enable-release --disable-json -q \
       || { cat config.log | tail -80; exit 1; }
   make -j"$(nproc)" -C src >/dev/null
