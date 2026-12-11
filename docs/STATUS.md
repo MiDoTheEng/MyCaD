@@ -7,9 +7,9 @@ Status categories: **Tested** = implemented and covered by automated tests ·
 A button existing does not make a feature done. Ribbon tabs for future modules show a notice
 instead of fake tools.
 
-Last update: v0.3.0 — editing tools, dimensions, grip editing, press-drag drawing.
+Last update: v0.4.0 — save to Documents/MyCaD, open any CAD file, repeat drawing, tool icons.
 
-## CAD engine (`cad-core`, 66 JUnit tests in total)
+## CAD engine (`cad-core`, 67 JUnit tests in total)
 
 | Feature | Status | Notes |
 |---|---|---|
@@ -51,6 +51,8 @@ Last update: v0.3.0 — editing tools, dimensions, grip editing, press-drag draw
 | Feature | Status | Notes |
 |---|---|---|
 | Native `.mycad` save/open (bit-exact round trip) | Tested | |
+| Save → Internal storage/Documents/MyCaD: `name.dxf` (for AutoCAD) + `name.mycad` | Impl. | Needs device testing |
+| Open: saved drawings list + browse any DXF / DWF / DWFx / .mycad on the tablet; DWG detected and explained | Impl. | |
 | Autosave + session recovery | Impl. | Needs device testing |
 | DXF import (LINE, CIRCLE, ARC, LWPOLYLINE, POLYLINE 2D, POINT, TEXT, MTEXT→TEXT, layers, colours incl. true colour, lineweights, units) | Tested | With compatibility report |
 | DXF import: polyline arc segments | Tested | Split into LINE + ARC (reported) |
@@ -65,7 +67,7 @@ Last update: v0.3.0 — editing tools, dimensions, grip editing, press-drag draw
 | Classic DWF with WHIP LZ compression (e.g. AutoCAD R14/2000 files) | Blocked | Compression not publicly documented; clear message shown |
 | Password-protected DWF | Blocked | Reported as protected |
 | DWF raster images, 3D DWF | Not yet | Counted in the report |
-| DWG | Blocked | Needs a licensed SDK (ODA) |
+| DWG | Blocked | Needs a DWG library: ODA (paid) or LibreDWG (GPL, C/NDK). Files are detected and the user is told to use DXF/DWF |
 | PDF export (A4–A0, extents or view, white paper, plot-scale footer) | Impl. | Needs device testing |
 | PDF import/underlay, SVG, PNG/JPG references | Not yet | |
 
@@ -83,6 +85,8 @@ Last update: v0.3.0 — editing tools, dimensions, grip editing, press-drag draw
 | Properties panel (layer, colour, geometry, editable radius / text) | Impl. | |
 | Layer manager (+ starter MEP layer set) | Impl. | |
 | Keyboard shortcuts | Impl. | |
+| Drawn icons beside tool names (palette, ribbon, top bar) | Impl. | |
+| Drawing commands repeat until Stop / Esc; typing another command switches | Tested (core) | |
 | Light theme, resizable panels, customizable toolbar | Not yet | Panels can be hidden from View tab |
 | Layout space, xrefs | Not yet | |
 
@@ -97,7 +101,7 @@ Last update: v0.3.0 — editing tools, dimensions, grip editing, press-drag draw
 
 ## Tests executed
 
-* `cad-core`: 66 JUnit tests — geometry, snapping, commands, undo/redo, spatial index, layers,
+* `cad-core`: 67 JUnit tests — geometry, snapping, commands, undo/redo, spatial index, layers,
   units, native format, DXF read/write, DWF 6 / DWFx / classic DWF import (synthetic files built
   from the published formats), review commands. All passing locally (JDK) and in GitHub Actions.
 * Real-file check: the user's `a-rcp1.dwf` (DWF V00.24, WHIP LZ compressed) is correctly detected
