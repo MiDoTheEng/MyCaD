@@ -62,8 +62,7 @@ final class CadView extends View {
     private final float aimOffset;
 
     // paints, reused (no allocations while drawing)
-    private final Paint pEnt = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint pText = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Renderer rend = new Renderer();
     private final Paint pSel = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint pGrip = new Paint();
     private final Paint pPrev = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -92,10 +91,6 @@ final class CadView extends View {
         setFocusableInTouchMode(false);
         setBackgroundColor(Ui.BG_CANVAS);
 
-        pEnt.setStyle(Paint.Style.STROKE);
-        pEnt.setStrokeCap(Paint.Cap.ROUND);
-        pEnt.setStrokeJoin(Paint.Join.ROUND);
-        pText.setStyle(Paint.Style.FILL);
         pSel.setStyle(Paint.Style.STROKE);
         pSel.setColor(0xFF6EC1FF);
         pSel.setStrokeWidth(2.5f * density);
@@ -203,6 +198,7 @@ final class CadView extends View {
         }
         p.cursor = cursor;
         p.pickTol = apertureWorld();
+        p.viewWidth = visibleWorld().width();
         cursorVisible = true;
         if (host != null) host.onViewChanged();
     }
@@ -364,17 +360,10 @@ final class CadView extends View {
         drawGrid(c);
 
         BBox vis = visibleWorld();
-        List<Entity> visible = d.query(vis);
-        for (Entity e : visible) {
-            if (!d.isVisible(e)) continue;
-            Layer l = d.layer(e.layer);
-            int color = d.effectiveColor(e);
-            int alpha = l == null ? 255 : Math.round(255 * (100 - Math.min(90, l.transparency)) / 100f);
-            pEnt.setColor((color & 0x00FFFFFF) | (alpha << 24));
-            pEnt.setStrokeWidth(strokeFor(d.effectiveLineweight(e)));
-            pText.setColor(pEnt.getColor());
-            drawEntity(c, e, pEnt);
-        }
+        rend.scale = scale; rend.offX = offX; rend.offY = offY;
+        rend.unit = density; rend.lineweights = lineweightDisplay; rend.print = false;
+        rend.drawAll(c, d, vis);
+        doc.proc.viewWidth = vis.width();
 
         // selection highlight and grips
         if (!doc.proc.selection.isEmpty()) {
@@ -382,7 +371,7 @@ final class CadView extends View {
             for (Long id : doc.proc.selection) {
                 Entity e = d.get(id);
                 if (e == null || !d.isVisible(e)) continue;
-                drawEntity(c, e, pSel);
+                rend.draw(c, e, pSel);
                 kp.clear();
                 e.keyPoints(kp);
                 for (Entity.KeyPoint k : kp) {
@@ -398,75 +387,11 @@ final class CadView extends View {
             doc.proc.cursor = cursor;
             doc.proc.preview(previewList);
         }
-        for (Entity e : previewList) {
-            pText.setColor(pPrev.getColor());
-            drawEntity(c, e, pPrev);
-        }
+        for (Entity e : previewList) rend.draw(c, e, pPrev);
 
         if (mode == WINDOW) drawWindow(c);
         drawUcs(c);
         if (cursorVisible && cursor != null) drawCursor(c);
-    }
-
-    private float strokeFor(double lwMm) {
-        if (!lineweightDisplay || lwMm <= 0.25) return 1.2f * density * 0.75f;
-        return (float) Math.min(6 * density, lwMm / 0.25 * 0.9 * density);
-    }
-
-    private void drawEntity(Canvas c, Entity e, Paint p) {
-        if (e instanceof Entities.Line) {
-            Entities.Line l = (Entities.Line) e;
-            c.drawLine(sx(l.a.x), sy(l.a.y), sx(l.b.x), sy(l.b.y), p);
-        } else if (e instanceof Entities.Polyline) {
-            Entities.Polyline pl = (Entities.Polyline) e;
-            if (pl.pts.isEmpty()) return;
-            path.reset();
-            Vec2 f = pl.pts.get(0);
-            path.moveTo(sx(f.x), sy(f.y));
-            for (int i = 1; i < pl.pts.size(); i++) { Vec2 v = pl.pts.get(i); path.lineTo(sx(v.x), sy(v.y)); }
-            if (pl.closed) path.close();
-            c.drawPath(path, p);
-        } else if (e instanceof Entities.Circle) {
-            Entities.Circle ci = (Entities.Circle) e;
-            float r = (float) (ci.r * scale);
-            if (r < 0.5f) { c.drawPoint(sx(ci.c.x), sy(ci.c.y), p); return; }
-            c.drawCircle(sx(ci.c.x), sy(ci.c.y), r, p);
-        } else if (e instanceof Entities.Arc) {
-            Entities.Arc a = (Entities.Arc) e;
-            float cx = sx(a.c.x), cy = sy(a.c.y), r = (float) (a.r * scale);
-            rect.set(cx - r, cy - r, cx + r, cy + r);
-            // world CCW start→end becomes a clockwise screen sweep starting at -end
-            c.drawArc(rect, (float) -Math.toDegrees(a.end), (float) Math.toDegrees(a.sweep()), false, p);
-        } else if (e instanceof Entities.Point) {
-            Entities.Point pt = (Entities.Point) e;
-            float x = sx(pt.p.x), y = sy(pt.p.y), s = 4 * density;
-            c.drawLine(x - s, y, x + s, y, p);
-            c.drawLine(x, y - s, x, y + s, p);
-        } else if (e instanceof Entities.Text) {
-            Entities.Text t = (Entities.Text) e;
-            float size = (float) (t.height * scale);
-            float x = sx(t.p.x), y = sy(t.p.y);
-            if (size < 2f) {
-                // too small to read: show the text's footprint as a thin bar
-                float w = (float) (t.approxWidth() * scale);
-                c.save(); c.rotate((float) -Math.toDegrees(t.rotation), x, y);
-                c.drawLine(x, y, x + Math.max(1, w), y, p);
-                c.restore();
-                return;
-            }
-            if (size > 4000) return;
-            Paint tp = p == pEnt ? pText : p;
-            Paint.Style old = tp.getStyle();
-            if (tp != pText) tp.setStyle(Paint.Style.FILL);
-            float oldSize = tp.getTextSize();
-            tp.setTextSize(size);
-            c.save();
-            c.rotate((float) -Math.toDegrees(t.rotation), x, y);
-            c.drawText(t.text, x, y, tp);
-            c.restore();
-            tp.setTextSize(oldSize);
-            tp.setStyle(old);
-        }
     }
 
     private void drawGrid(Canvas c) {

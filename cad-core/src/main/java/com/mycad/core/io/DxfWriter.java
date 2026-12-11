@@ -54,6 +54,8 @@ public final class DxfWriter {
 
         g(sb, 0, "SECTION"); g(sb, 2, "ENTITIES");
         int written = 0;
+        java.util.Set<String> exploded = new java.util.TreeSet<>();
+        boolean fills = false;
         for (Entity e : d.all()) {
             if (e.color != null) {
                 int aci = Aci.fromArgb(e.color);
@@ -72,6 +74,7 @@ public final class DxfWriter {
                 g(sb, 50, n(Math.toDegrees(a.start))); g(sb, 51, n(Math.toDegrees(a.end)));
             } else if (e instanceof Entities.Polyline) {
                 Entities.Polyline p = (Entities.Polyline) e;
+                if (p.filled) fills = true;
                 head(sb, "POLYLINE", e); g(sb, 66, "1"); g(sb, 70, p.closed ? "1" : "0");
                 xy(sb, 10, Vec2.ZERO);
                 for (Vec2 v : p.pts) { g(sb, 0, "VERTEX"); g(sb, 8, e.layer); xy(sb, 10, v); }
@@ -84,8 +87,18 @@ public final class DxfWriter {
                 g(sb, 1, t.text.replace("\n", " "));
                 if (Math.abs(t.rotation) > 1e-12) g(sb, 50, n(Math.toDegrees(t.rotation)));
             } else {
-                notes.add("Entity type " + e.type() + " is not supported by the DXF writer yet and was not exported.");
-                continue;
+                // Exploded to its primitives (lines / arcs) so nothing is lost in R12.
+                for (com.mycad.core.geom.Prim pr : e.prims()) {
+                    if (pr instanceof com.mycad.core.geom.Prim.Seg) {
+                        com.mycad.core.geom.Prim.Seg sg = (com.mycad.core.geom.Prim.Seg) pr;
+                        head(sb, "LINE", e); xy(sb, 10, sg.a); xy(sb, 11, sg.b);
+                    } else {
+                        com.mycad.core.geom.Prim.Arc a = (com.mycad.core.geom.Prim.Arc) pr;
+                        head(sb, "ARC", e); xy(sb, 10, a.c); g(sb, 40, n(a.r));
+                        g(sb, 50, n(Math.toDegrees(a.start))); g(sb, 51, n(Math.toDegrees(a.start + a.sweep)));
+                    }
+                }
+                exploded.add(e.type());
             }
             written++;
         }
@@ -94,6 +107,8 @@ public final class DxfWriter {
 
         notes.add(0, written + " of " + d.size() + " entities exported (DXF R12).");
         if (trueColor) notes.add("Some colours are not standard ACI colours; nearest ACI colour was used (R12 has no true colour).");
+        if (!exploded.isEmpty()) notes.add("Exported as lines/arcs (no R12 equivalent): " + String.join(", ", exploded) + ".");
+        if (fills) notes.add("Solid fills were exported as outlines.");
         if (lw) notes.add("Lineweights are not stored in DXF R12 and were not exported.");
         return new Result(sb.toString(), notes);
     }

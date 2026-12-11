@@ -69,6 +69,17 @@ public final class ProjectFile {
             List<Object> pts = new ArrayList<>();
             for (Vec2 v : p.pts) pts.add(pt(v));
             m.put("points", pts); m.put("closed", p.closed);
+            if (p.filled) m.put("filled", true);
+        } else if (e instanceof Entities.Cloud) {
+            Entities.Cloud c = (Entities.Cloud) e;
+            List<Object> pts = new ArrayList<>();
+            for (Vec2 v : c.pts) pts.add(pt(v));
+            m.put("points", pts); m.put("arc", c.arc);
+        } else if (e instanceof Entities.Leader) {
+            Entities.Leader l = (Entities.Leader) e;
+            List<Object> pts = new ArrayList<>();
+            for (Vec2 v : l.pts) pts.add(pt(v));
+            m.put("points", pts); m.put("arrow", l.arrow);
         } else if (e instanceof Entities.Circle) {
             Entities.Circle c = (Entities.Circle) e; m.put("center", pt(c.c)); m.put("radius", c.r);
         } else if (e instanceof Entities.Arc) {
@@ -122,7 +133,15 @@ public final class ProjectFile {
                 case "POLYLINE": {
                     List<Vec2> pts = new ArrayList<>();
                     for (Object p : (List<?>) m.get("points")) pts.add(pt(p));
-                    e = new Entities.Polyline(pts, Boolean.TRUE.equals(m.get("closed")));
+                    Entities.Polyline pl = new Entities.Polyline(pts, Boolean.TRUE.equals(m.get("closed")));
+                    pl.filled = Boolean.TRUE.equals(m.get("filled"));
+                    e = pl;
+                    break;
+                }
+                case "CLOUD": case "LEADER": {
+                    List<Vec2> pts = new ArrayList<>();
+                    for (Object p : (List<?>) m.get("points")) pts.add(pt(p));
+                    e = type.equals("CLOUD") ? new Entities.Cloud(pts, num(m.get("arc"))) : new Entities.Leader(pts, num(m.get("arrow")));
                     break;
                 }
                 case "CIRCLE": e = new Entities.Circle(pt(m.get("center")), num(m.get("radius"))); break;

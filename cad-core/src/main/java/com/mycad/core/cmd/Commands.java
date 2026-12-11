@@ -467,4 +467,171 @@ final class Commands {
         @Override public Vec2 base() { return a; }
         @Override public void preview(Vec2 c, List<Entity> out) { if (a != null) out.add(new Entities.Line(a, c)); }
     }
+
+    private static void addOnLayer(CommandProcessor p, String label, String layer, Entity... es) {
+        List<Entity> l = new ArrayList<>();
+        for (Entity e : es) { e.layer = layer; l.add(e); }
+        p.perform(new Edit.Add(label, l));
+    }
+
+    // ================================================================= AREA
+    static final class AreaCmd extends Cmd {
+        private final List<Vec2> pts = new ArrayList<>();
+        private boolean object;
+        @Override public String name() { return "AREA"; }
+        @Override public String prompt() {
+            if (object) return "Select a closed object (polyline, circle, cloud):";
+            return pts.isEmpty() ? "Specify first corner point or [Object]:" : "Specify next point (Enter to calculate):";
+        }
+        @Override public void point(Vec2 pt) {
+            if (object) {
+                Entity e = p.pick(pt, p.pickTol);
+                if (e == null) { p.say("No object found."); return; }
+                double a = e.area();
+                if (Double.isNaN(a)) { p.say(e.type() + " is not a closed object."); return; }
+                report(a, e.length());
+                return;
+            }
+            pts.add(pt);
+        }
+        @Override public boolean option(String o) {
+            if (pts.isEmpty() && (o.equals("O") || o.equals("OBJECT"))) { object = true; return true; }
+            return false;
+        }
+        @Override public void enter() {
+            if (pts.size() < 3) { if (!pts.isEmpty()) p.say("At least 3 points are needed."); finish(); return; }
+            double per = 0;
+            for (int i = 0; i < pts.size(); i++) per += pts.get(i).dist(pts.get((i + 1) % pts.size()));
+            report(Math.abs(Geom.polygonArea(pts)), per);
+        }
+        private void report(double area, double perimeter) {
+            String u = p.drawing.units.symbol;
+            double m2 = area * p.drawing.units.meters * p.drawing.units.meters;
+            p.say("Area = " + fmt(area) + " " + u + "²  (" + String.format(Locale.US, "%.4f", m2) + " m²),  Perimeter = " + fmt(perimeter) + " " + u);
+            finish();
+        }
+        @Override public Vec2 base() { return pts.isEmpty() ? null : pts.get(pts.size() - 1); }
+        @Override public void preview(Vec2 c, List<Entity> out) {
+            if (pts.isEmpty()) return;
+            List<Vec2> l = new ArrayList<>(pts);
+            l.add(c);
+            out.add(new Entities.Polyline(l, l.size() > 2));
+        }
+    }
+
+    // ============================================================ CALIBRATE
+    /** Scales the whole drawing so a known distance measures correctly (imported DWF/PDF sheets). */
+    static final class CalibrateCmd extends Cmd {
+        private Vec2 a, b;
+        @Override public String name() { return "CALIBRATE"; }
+        @Override public String prompt() {
+            if (a == null) return "Pick the first point of a known dimension:";
+            if (b == null) return "Pick the second point:";
+            return "Enter the true distance between the points (" + p.drawing.units.symbol + "):";
+        }
+        @Override public void point(Vec2 pt) {
+            if (a == null) a = pt;
+            else if (b == null && pt.dist(a) > Geom.EPS) { b = pt; p.say("Measured " + fmt(a.dist(b)) + " " + p.drawing.units.symbol + "."); }
+        }
+        @Override public boolean number(double v) {
+            if (b == null) return false;
+            if (v <= 0) { p.say("Distance must be positive."); return true; }
+            double k = v / a.dist(b);
+            List<Entity> before = new ArrayList<>(p.drawing.all());
+            List<Entity> after = new ArrayList<>();
+            Transform t = Transform.scale(a, k);
+            for (Entity e : before) { Entity s = e.snapshot(); s.transform(t); after.add(s); }
+            p.perform(new Edit.Modify("CALIBRATE", before, after));
+            p.say("Drawing scaled by " + String.format(Locale.US, "%.6f", k) + ". Measurements now read true " + p.drawing.units.symbol + ".");
+            finish();
+            return true;
+        }
+        @Override public Vec2 base() { return b == null ? a : null; }
+        @Override public void preview(Vec2 c, List<Entity> out) { if (a != null && b == null) out.add(new Entities.Line(a, c)); }
+    }
+
+    // ============================================================= REVCLOUD
+    static final class CloudCmd extends Cmd {
+        private Vec2 c1;
+        private boolean polygonal;
+        private final List<Vec2> pts = new ArrayList<>();
+        @Override public String name() { return "REVCLOUD"; }
+        @Override public String prompt() {
+            if (polygonal) return pts.isEmpty() ? "Specify start point:" : "Specify next point (Enter to close the cloud):";
+            return c1 == null ? "Specify first corner or [Polygonal]:" : "Specify opposite corner:";
+        }
+        private double arc() { return Math.max(p.viewWidth / 70, 1e-6); }
+        static List<Vec2> rect(Vec2 a, Vec2 b) {
+            List<Vec2> l = new ArrayList<>(4);
+            l.add(a); l.add(new Vec2(b.x, a.y)); l.add(b); l.add(new Vec2(a.x, b.y));
+            return l;
+        }
+        @Override public void point(Vec2 pt) {
+            if (polygonal) { pts.add(pt); return; }
+            if (c1 == null) { c1 = pt; return; }
+            if (Math.abs(pt.x - c1.x) < Geom.EPS || Math.abs(pt.y - c1.y) < Geom.EPS) return;
+            make(rect(c1, pt));
+        }
+        @Override public boolean option(String o) {
+            if (c1 == null && pts.isEmpty() && (o.equals("P") || o.equals("POLYGONAL"))) { polygonal = true; return true; }
+            return false;
+        }
+        @Override public void enter() {
+            if (polygonal && pts.size() >= 3) make(pts); else finish();
+        }
+        private void make(List<Vec2> poly) {
+            p.ensureMarkupLayer();
+            addOnLayer(p, "REVCLOUD", CommandProcessor.MARKUP_LAYER, new Entities.Cloud(poly, arc()));
+            finish();
+        }
+        @Override public Vec2 base() { return polygonal ? (pts.isEmpty() ? null : pts.get(pts.size() - 1)) : c1; }
+        @Override public void preview(Vec2 c, List<Entity> out) {
+            if (!polygonal && c1 != null && Math.abs(c.x - c1.x) > Geom.EPS && Math.abs(c.y - c1.y) > Geom.EPS) out.add(new Entities.Cloud(rect(c1, c), arc()));
+            if (polygonal && !pts.isEmpty()) {
+                List<Vec2> l = new ArrayList<>(pts);
+                l.add(c);
+                out.add(l.size() >= 3 ? new Entities.Cloud(l, arc()) : new Entities.Polyline(l, false));
+            }
+        }
+    }
+
+    // =============================================================== LEADER
+    static final class LeaderCmd extends Cmd {
+        private final List<Vec2> pts = new ArrayList<>();
+        private boolean texting;
+        @Override public String name() { return "LEADER"; }
+        @Override public String prompt() {
+            if (texting) return "Enter comment text (Enter for none):";
+            return pts.isEmpty() ? "Specify arrow point:" : "Specify next point (Enter to add text):";
+        }
+        private double arrow() { return Math.max(p.viewWidth / 80, 1e-6); }
+        @Override public void point(Vec2 pt) {
+            if (texting) return;
+            if (!pts.isEmpty() && pts.get(pts.size() - 1).dist(pt) < Geom.EPS) return;
+            pts.add(pt);
+        }
+        @Override public void enter() {
+            if (texting) { finish(); return; }
+            if (pts.size() < 2) { finish(); return; }
+            p.ensureMarkupLayer();
+            addOnLayer(p, "LEADER", CommandProcessor.MARKUP_LAYER, new Entities.Leader(pts, arrow()));
+            texting = true;
+        }
+        @Override public boolean wantsRawText() { return texting; }
+        @Override public void rawText(String s) {
+            Vec2 end = pts.get(pts.size() - 1), prev = pts.get(pts.size() - 2);
+            double h = Math.max(p.viewWidth / 90, 1e-6);
+            boolean right = end.x >= prev.x;
+            Vec2 at = end.add(new Vec2(right ? h * 0.5 : -h * 0.5 - s.length() * h * 0.6, -h * 0.5));
+            addOnLayer(p, "LEADER TEXT", CommandProcessor.MARKUP_LAYER, new Entities.Text(at, h, 0, s));
+            finish();
+        }
+        @Override public Vec2 base() { return texting || pts.isEmpty() ? null : pts.get(pts.size() - 1); }
+        @Override public void preview(Vec2 c, List<Entity> out) {
+            if (texting || pts.isEmpty()) return;
+            List<Vec2> l = new ArrayList<>(pts);
+            l.add(c);
+            out.add(new Entities.Leader(l, arrow()));
+        }
+    }
 }

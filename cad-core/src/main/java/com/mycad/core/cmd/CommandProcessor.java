@@ -49,6 +49,25 @@ public final class CommandProcessor {
     /** Bumped on selection / command-state changes (not saved data) so the UI knows to refresh. */
     public long selRev;
 
+    /** Width of the visible area in world units (set by the UI); sizes markups to the view. */
+    public double viewWidth = 10000;
+
+    /** Layer used by review markups (REVCLOUD, LEADER); created in red on first use. */
+    public static final String MARKUP_LAYER = "MARKUP";
+
+    public void ensureMarkupLayer() {
+        if (drawing.layer(MARKUP_LAYER) == null) {
+            com.mycad.core.model.Layer l = new com.mycad.core.model.Layer(MARKUP_LAYER, 0xFFFF3B30);
+            l.lineweight = 0.35;
+            perform(new Edit.LayerChange("MARKUP LAYER", null, l, drawing.currentLayer, drawing.currentLayer));
+        }
+        com.mycad.core.model.Layer l = drawing.layer(MARKUP_LAYER);
+        if (!l.visible || l.locked) {
+            com.mycad.core.model.Layer a = l.copy(); a.visible = true; a.locked = false;
+            perform(new Edit.LayerChange("MARKUP LAYER", l, a, drawing.currentLayer, drawing.currentLayer));
+        }
+    }
+
     /** Last text height used by TEXT, in drawing units. */
     public double textHeight = 250;
 
@@ -71,6 +90,10 @@ public final class CommandProcessor {
         reg("MIRROR", Commands.MirrorCmd::new, "MI");
         reg("ERASE", Commands.EraseCmd::new, "E", "DELETE");
         reg("DIST", Commands.DistCmd::new, "DI");
+        reg("AREA", Commands.AreaCmd::new, "AA");
+        reg("CALIBRATE", Commands.CalibrateCmd::new, "CAL");
+        reg("REVCLOUD", Commands.CloudCmd::new, "RC", "CLOUD");
+        reg("LEADER", Commands.LeaderCmd::new, "LE", "LEAD");
     }
 
     private static void reg(String name, Supplier<Cmd> f, String... aliases) {

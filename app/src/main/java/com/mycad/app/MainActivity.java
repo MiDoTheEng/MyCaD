@@ -31,6 +31,8 @@ import android.widget.Toast;
 import com.mycad.core.cmd.CommandProcessor;
 import com.mycad.core.edit.Edit;
 import com.mycad.core.geom.Vec2;
+import com.mycad.core.dwf.DwfFile;
+import com.mycad.core.geom.BBox;
 import com.mycad.core.io.DxfReader;
 import com.mycad.core.io.DxfWriter;
 import com.mycad.core.io.Json;
@@ -68,7 +70,7 @@ import java.util.concurrent.Executors;
 /** MyCaD main screen: ribbon, tool palette, drawing workspace, properties/layers, command line, status bar. */
 public class MainActivity extends Activity implements CadView.Host, CommandProcessor.Host {
 
-    private static final int REQ_IMPORT_DXF = 11, REQ_EXPORT_DXF = 12;
+    private static final int REQ_IMPORT_DXF = 11, REQ_EXPORT_DXF = 12, REQ_EXPORT_PDF = 13;
     private static final long AUTOSAVE_DELAY_MS = 15000;
 
     private final List<Doc> docs = new ArrayList<>();
@@ -109,7 +111,7 @@ public class MainActivity extends Activity implements CadView.Host, CommandProce
     }
 
     private void handleIntent(Intent i) {
-        if (i != null && Intent.ACTION_VIEW.equals(i.getAction()) && i.getData() != null) importDxf(i.getData());
+        if (i != null && Intent.ACTION_VIEW.equals(i.getAction()) && i.getData() != null) importFile(i.getData());
     }
 
     @Override protected void onPause() {
@@ -270,7 +272,8 @@ public class MainActivity extends Activity implements CadView.Host, CommandProce
                 {"LINE", "LINE"}, {"PLINE", "PLINE"}, {"CIRCLE", "CIRCLE"}, {"ARC", "ARC"}, {"RECT", "RECTANGLE"},
                 {"POLYGON", "POLYGON"}, {"POINT", "POINT"}, {"TEXT", "TEXT"}, {"—", null},
                 {"MOVE", "MOVE"}, {"COPY", "COPY"}, {"ROTATE", "ROTATE"}, {"SCALE", "SCALE"}, {"MIRROR", "MIRROR"},
-                {"ERASE", "ERASE"}, {"—", null}, {"DIST", "DIST"}};
+                {"ERASE", "ERASE"}, {"—", null}, {"DIST", "DIST"}, {"AREA", "AREA"}, {"CALIB", "CALIBRATE"},
+                {"CLOUD", "REVCLOUD"}, {"LEADER", "LEADER"}};
         for (String[] t : tools) {
             if (t[1] == null) {
                 View sep = new View(this);
@@ -334,8 +337,9 @@ public class MainActivity extends Activity implements CadView.Host, CommandProce
                 break;
             case "Annotate":
                 group("Text", cmdBtn("Text", "TEXT"));
-                group("Measure", cmdBtn("Distance", "DIST"));
-                info("Coming in the CAD-engine phase", "MTEXT, dimensions, leaders, hatch, blocks.");
+                group("Markup", cmdBtn("Rev. cloud", "REVCLOUD"), cmdBtn("Leader + note", "LEADER"));
+                group("Measure", cmdBtn("Distance", "DIST"), cmdBtn("Area", "AREA"), cmdBtn("Calibrate", "CALIBRATE"));
+                info("Coming in the CAD-engine phase", "MTEXT, dimensions, hatch, blocks.");
                 break;
             case "View":
                 group("Zoom", Ui.button(this, "Extents", v -> view.zoomExtents()),
@@ -353,13 +357,19 @@ public class MainActivity extends Activity implements CadView.Host, CommandProce
                 info("Firefighting module — Phase 7", "Sprinkler layout, FHC, pumps, valves, hydraulic calcs\nwith stated assumptions. Not built yet.");
                 break;
             case "DWF":
-                info("DWF / DWFx — Phase 4", "Viewer for DWFx (XPS) and DWF 6 (W2D) sheets, measure and markup.\nNot built yet. See docs/ARCHITECTURE.md for the licensing findings.");
+                group("Open", Ui.button(this, "Open DWF / DWFx", v -> pickFile()));
+                group("Scale & measure", cmdBtn("Calibrate", "CALIBRATE"), cmdBtn("Distance", "DIST"), cmdBtn("Area", "AREA"));
+                group("Markup", cmdBtn("Rev. cloud", "REVCLOUD"), cmdBtn("Leader + note", "LEADER"), cmdBtn("Text", "TEXT"));
+                group("Sheet layers", Ui.button(this, "Lock / unlock", v -> toggleDwfLayers(true)),
+                        Ui.button(this, "Show / hide", v -> toggleDwfLayers(false)));
+                group("Output", Ui.button(this, "Export PDF", v -> exportPdf()), Ui.button(this, "Save", v -> save(cur, false)));
                 break;
             case "File":
                 group("Drawing", Ui.button(this, "New", v -> newDrawing()), Ui.button(this, "Open", v -> openDialog()),
                         Ui.button(this, "Save", v -> save(cur, false)), Ui.button(this, "Save As", v -> save(cur, true)),
                         Ui.button(this, "Close", v -> closeDoc(cur)));
-                group("DXF", Ui.button(this, "Import DXF", v -> pickDxf()), Ui.button(this, "Export DXF", v -> exportDxf()));
+                group("Import", Ui.button(this, "Open DWF / DWFx / DXF", v -> pickFile()));
+                group("Export", Ui.button(this, "DXF", v -> exportDxf()), Ui.button(this, "PDF", v -> exportPdf()));
                 group("Settings", Ui.button(this, "Units", v -> unitsDialog()), Ui.button(this, "Grid spacing", v -> gridDialog()));
                 break;
             default: break;
@@ -958,7 +968,7 @@ public class MainActivity extends Activity implements CadView.Host, CommandProce
 
     private void openDialog() {
         File[] files = dir().listFiles((dd, n) -> n.endsWith(".mycad"));
-        if (files == null || files.length == 0) { toast("No saved drawings yet. Use Import DXF to bring in a drawing."); return; }
+        if (files == null || files.length == 0) { toast("No saved drawings yet. Use Open DWF / DXF to bring in a drawing."); return; }
         Arrays.sort(files, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
         String[] names = new String[files.length];
         for (int i = 0; i < files.length; i++) names[i] = files[i].getName().replace(".mycad", "");
@@ -983,7 +993,7 @@ public class MainActivity extends Activity implements CadView.Host, CommandProce
     }
 
     // =================================================================== DXF
-    private void pickDxf() {
+    private void pickFile() {
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
         i.setType("*/*");
@@ -1001,8 +1011,9 @@ public class MainActivity extends Activity implements CadView.Host, CommandProce
     @Override protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
         if (res != RESULT_OK || data == null || data.getData() == null) return;
-        if (req == REQ_IMPORT_DXF) importDxf(data.getData());
+        if (req == REQ_IMPORT_DXF) importFile(data.getData());
         else if (req == REQ_EXPORT_DXF) writeDxf(data.getData());
+        else if (req == REQ_EXPORT_PDF) writePdf(data.getData());
     }
 
     private String displayName(Uri uri) {
@@ -1024,18 +1035,28 @@ public class MainActivity extends Activity implements CadView.Host, CommandProce
         }
     }
 
-    private void importDxf(Uri uri) {
+    private static byte[] readAll(InputStream in) throws IOException {
+        ByteArrayOutputStream bo = new ByteArrayOutputStream();
+        byte[] buf = new byte[1 << 16];
+        int n;
+        while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
+        return bo.toByteArray();
+    }
+
+    /** Opens DWF / DWFx / DXF, detected from the content (not the file name). */
+    private void importFile(Uri uri) {
         String name = displayName(uri);
-        toast("Importing " + name + " …");
+        toast("Opening " + name + " …");
         io.execute(() -> {
             try (InputStream in = getContentResolver().openInputStream(uri)) {
                 if (in == null) throw new IOException("Cannot open the file.");
-                ByteArrayOutputStream bo = new ByteArrayOutputStream();
-                byte[] buf = new byte[1 << 16];
-                int n;
-                while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
-                String text = decode(bo.toByteArray());
-                DxfReader.Result r = DxfReader.read(new StringReader(text));
+                byte[] bytes = readAll(in);
+                if (DwfFile.looksLikeDwf(bytes)) {
+                    DwfFile f = DwfFile.open(bytes);
+                    runOnUiThread(() -> chooseSheets(f, name.replaceAll("(?i)\\.dwfx?$", "")));
+                    return;
+                }
+                DxfReader.Result r = DxfReader.read(new StringReader(decode(bytes)));
                 runOnUiThread(() -> {
                     Doc d = newDoc(r.drawing, name.replaceAll("(?i)\\.dxf$", ""));
                     d.savedRevision = -1; // not saved as .mycad yet
@@ -1044,9 +1065,109 @@ public class MainActivity extends Activity implements CadView.Host, CommandProce
                     alert("Imported " + name, r.report.summary());
                 });
             } catch (Exception e) {
-                runOnUiThread(() -> alert("Import failed", name + "\n\n" + e.getMessage()));
+                runOnUiThread(() -> alert("Could not open " + name, String.valueOf(e.getMessage())));
             }
         });
+    }
+
+    private void chooseSheets(DwfFile f, String fileName) {
+        List<DwfFile.Sheet> sheets = f.sheets();
+        if (sheets.size() == 1) { importSheets(f, fileName, sheets); return; }
+        String[] names = new String[sheets.size()];
+        boolean[] checked = new boolean[sheets.size()];
+        for (int k = 0; k < names.length; k++) names[k] = sheets.get(k).name;
+        checked[0] = true;
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle(fileName + " — " + sheets.size() + " sheets")
+                .setMultiChoiceItems(names, checked, (dlg, which, on) -> checked[which] = on)
+                .setPositiveButton("Open", (dlg, w) -> {
+                    List<DwfFile.Sheet> pick = new ArrayList<>();
+                    for (int k = 0; k < checked.length; k++) if (checked[k]) pick.add(sheets.get(k));
+                    if (!pick.isEmpty()) importSheets(f, fileName, pick);
+                })
+                .setNegativeButton("Cancel", null).show();
+    }
+
+    private void importSheets(DwfFile f, String fileName, List<DwfFile.Sheet> pick) {
+        toast("Reading " + pick.size() + " sheet(s) …");
+        io.execute(() -> {
+            List<DwfFile.Result> results = new ArrayList<>();
+            for (DwfFile.Sheet s : pick) results.add(f.importSheet(s));
+            runOnUiThread(() -> {
+                StringBuilder rep = new StringBuilder();
+                for (int k = 0; k < results.size(); k++) {
+                    DwfFile.Result r = results.get(k);
+                    String sheet = pick.get(k).name;
+                    Doc d = newDoc(r.drawing, pick.size() == 1 && sheets1(f) ? fileName : fileName + " – " + sheet);
+                    d.savedRevision = -1;
+                    d.proc.say("Opened DWF sheet \"" + sheet + "\" (" + r.report.convertedTotal() + " objects, paper mm). CALIBRATE a known dimension before measuring.");
+                    switchTo(d);
+                    if (rep.length() > 0) rep.append("\n\n────────\n\n");
+                    rep.append(r.report.summary());
+                }
+                for (String n : f.notes()) rep.append("\n• ").append(n);
+                view.post(view::zoomExtents);
+                ribbonTab = "DWF";
+                buildRibbon();
+                alert("DWF import report", rep.toString());
+            });
+        });
+    }
+
+    private static boolean sheets1(DwfFile f) { return f.sheets().size() == 1; }
+
+    /** Locks/unlocks or shows/hides all imported DWF reference layers in one undoable step. */
+    private void toggleDwfLayers(boolean lock) {
+        Drawing d = cur.drawing();
+        List<Layer> dwf = new ArrayList<>();
+        for (Layer l : d.layers()) if (l.name.startsWith("DWF")) dwf.add(l);
+        if (dwf.isEmpty()) { toast("This drawing has no DWF layers."); return; }
+        boolean target = lock ? !dwf.get(0).locked : !dwf.get(0).visible;
+        List<Edit> edits = new ArrayList<>();
+        for (Layer l : dwf) {
+            Layer a = l.copy();
+            if (lock) a.locked = target; else a.visible = target;
+            edits.add(new Edit.LayerChange("LAYER", l, a, d.currentLayer, d.currentLayer));
+        }
+        cur.proc.perform(new Edit.Group(lock ? "LOCK DWF" : "SHOW DWF", edits));
+        cur.proc.say("DWF layers " + (lock ? (target ? "locked (reference)" : "unlocked — objects can be edited") : (target ? "shown" : "hidden")) + ".");
+        afterAction();
+    }
+
+    // =================================================================== PDF
+    private PdfExport.Paper pdfPaper = PdfExport.Paper.A3;
+    private boolean pdfExtents = true;
+
+    private void exportPdf() {
+        String[] papers = {"A4", "A3", "A2", "A1", "A0"};
+        String[] areas = {"Drawing extents", "Current view"};
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("PDF paper size (landscape)")
+                .setItems(papers, (dlg, w) -> {
+                    pdfPaper = PdfExport.Paper.valueOf(papers[w]);
+                    new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                            .setTitle("What to plot")
+                            .setItems(areas, (d2, w2) -> {
+                                pdfExtents = w2 == 0;
+                                Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                                i.addCategory(Intent.CATEGORY_OPENABLE);
+                                i.setType("application/pdf");
+                                i.putExtra(Intent.EXTRA_TITLE, cur.name + ".pdf");
+                                startActivityForResult(i, REQ_EXPORT_PDF);
+                            }).show();
+                }).show();
+    }
+
+    private void writePdf(Uri uri) {
+        BBox area = pdfExtents ? cur.drawing().extents() : view.visibleWorld();
+        if (area.isEmpty()) { toast("Nothing to plot."); return; }
+        try (OutputStream o = getContentResolver().openOutputStream(uri, "wt")) {
+            if (o == null) throw new IOException("Cannot write the file.");
+            String sc = PdfExport.write(cur.drawing(), area, pdfPaper, cur.name, o);
+            alert("PDF exported", pdfPaper.name() + " landscape, plotted at " + sc + ".\nWhite objects are printed black; markups keep their colour.");
+        } catch (Exception e) {
+            alert("PDF export failed", String.valueOf(e.getMessage()));
+        }
     }
 
     private void writeDxf(Uri uri) {

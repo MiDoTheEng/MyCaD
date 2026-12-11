@@ -36,6 +36,8 @@ public final class Entities {
     public static final class Polyline extends Entity {
         public final List<Vec2> pts;
         public boolean closed;
+        /** Solid fill (imported DWF fills, solids). Rendered filled; outline still used for snapping. */
+        public boolean filled;
         public Polyline(List<Vec2> pts, boolean closed) { this.pts = new ArrayList<>(pts); this.closed = closed; }
         @Override public String type() { return "POLYLINE"; }
         @Override public BBox bounds() { BBox b = new BBox(); for (Vec2 p : pts) b.add(p); return b; }
@@ -53,7 +55,7 @@ public final class Entities {
             }
         }
         @Override public void transform(Transform t) { for (int i = 0; i < pts.size(); i++) pts.set(i, t.apply(pts.get(i))); }
-        @Override protected Entity newCopy() { return new Polyline(pts, closed); }
+        @Override protected Entity newCopy() { Polyline p = new Polyline(pts, closed); p.filled = filled; return p; }
         @Override public double area() { return closed && pts.size() > 2 ? Math.abs(Geom.polygonArea(pts)) : Double.NaN; }
     }
 
@@ -166,5 +168,89 @@ public final class Entities {
         }
         @Override protected Entity newCopy() { return new Text(p, height, rotation, text); }
         @Override public double length() { return Double.NaN; }
+    }
+
+    // ----------------------------------------------------------------- CLOUD
+    /** Revision cloud: a closed polygon drawn as a chain of outward-bulging arcs. */
+    public static final class Cloud extends Entity {
+        public final List<Vec2> pts;
+        /** Approximate chord length of each arc. */
+        public double arc;
+        public Cloud(List<Vec2> pts, double arc) { this.pts = new ArrayList<>(pts); this.arc = arc; }
+        @Override public String type() { return "CLOUD"; }
+        @Override public BBox bounds() { BBox b = new BBox(); for (Prim p : prims()) b.add(p.bounds()); return b; }
+        @Override public List<Prim> prims() {
+            List<Prim> out = new ArrayList<>();
+            int n = pts.size();
+            if (n < 2 || arc <= 0) return out;
+            double sign = Geom.polygonArea(pts) >= 0 ? 1 : -1;
+            double theta = Math.toRadians(140);
+            for (int i = 0; i < n; i++) {
+                Vec2 a = pts.get(i), b = pts.get((i + 1) % n);
+                double len = a.dist(b);
+                if (len < Geom.EPS) continue;
+                int k = Math.max(1, (int) Math.round(len / arc));
+                Vec2 dir = b.sub(a).mul(1 / len);
+                Vec2 inward = sign > 0 ? dir.perp() : dir.perp().mul(-1);
+                double c = len / k;
+                double r = c / (2 * Math.sin(theta / 2));
+                double h = r * Math.cos(theta / 2);
+                for (int j = 0; j < k; j++) {
+                    Vec2 p0 = a.add(dir.mul(c * j)), p1 = a.add(dir.mul(c * (j + 1)));
+                    Vec2 ctr = p0.mid(p1).add(inward.mul(h));
+                    Vec2 s0 = sign > 0 ? p0 : p1, s1 = sign > 0 ? p1 : p0;
+                    double st = ctr.angleTo(s0);
+                    double sw = Geom.normAngle(ctr.angleTo(s1) - st);
+                    out.add(new Prim.Arc(ctr, r, st, sw));
+                }
+            }
+            return out;
+        }
+        @Override public void keyPoints(List<KeyPoint> out) { for (Vec2 p : pts) out.add(new KeyPoint(p, SnapType.ENDPOINT)); }
+        @Override public void transform(Transform t) {
+            for (int i = 0; i < pts.size(); i++) pts.set(i, t.apply(pts.get(i)));
+            arc *= t.scaleFactor();
+        }
+        @Override protected Entity newCopy() { return new Cloud(pts, arc); }
+        @Override public double area() { return pts.size() > 2 ? Math.abs(Geom.polygonArea(pts)) : Double.NaN; }
+    }
+
+    // ---------------------------------------------------------------- LEADER
+    /** Leader line with an arrowhead at the first point (review comments). */
+    public static final class Leader extends Entity {
+        public final List<Vec2> pts;
+        public double arrow;
+        public Leader(List<Vec2> pts, double arrow) { this.pts = new ArrayList<>(pts); this.arrow = arrow; }
+        @Override public String type() { return "LEADER"; }
+        @Override public BBox bounds() { BBox b = new BBox(); for (Prim p : prims()) b.add(p.bounds()); return b; }
+        @Override public List<Prim> prims() {
+            List<Prim> out = new ArrayList<>();
+            for (int i = 0; i + 1 < pts.size(); i++) out.add(new Prim.Seg(pts.get(i), pts.get(i + 1)));
+            if (pts.size() >= 2 && arrow > 0) {
+                Vec2 tip = pts.get(0);
+                double ang = tip.angleTo(pts.get(1));
+                out.add(new Prim.Seg(tip, tip.add(Vec2.polar(arrow, ang + Math.toRadians(15)))));
+                out.add(new Prim.Seg(tip, tip.add(Vec2.polar(arrow, ang - Math.toRadians(15)))));
+            }
+            return out;
+        }
+        /** Arrowhead triangle for filled rendering. */
+        public Vec2[] arrowHead() {
+            if (pts.size() < 2) return null;
+            Vec2 tip = pts.get(0);
+            double ang = tip.angleTo(pts.get(1));
+            return new Vec2[]{tip, tip.add(Vec2.polar(arrow, ang + Math.toRadians(15))), tip.add(Vec2.polar(arrow, ang - Math.toRadians(15)))};
+        }
+        @Override public double length() {
+            double s = 0;
+            for (int i = 0; i + 1 < pts.size(); i++) s += pts.get(i).dist(pts.get(i + 1));
+            return s;
+        }
+        @Override public void keyPoints(List<KeyPoint> out) { for (Vec2 p : pts) out.add(new KeyPoint(p, SnapType.ENDPOINT)); }
+        @Override public void transform(Transform t) {
+            for (int i = 0; i < pts.size(); i++) pts.set(i, t.apply(pts.get(i)));
+            arrow *= t.scaleFactor();
+        }
+        @Override protected Entity newCopy() { return new Leader(pts, arrow); }
     }
 }

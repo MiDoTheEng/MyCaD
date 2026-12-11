@@ -29,6 +29,11 @@
                 <data android:mimeType="image/vnd.dxf" />
                 <data android:mimeType="image/x-dxf" />
                 <data android:mimeType="application/x-dxf" />
+                <data android:mimeType="model/vnd.dwf" />
+                <data android:mimeType="model/vnd.dwfx+xps" />
+                <data android:mimeType="application/x-dwf" />
+                <data android:mimeType="drawing/x-dwf" />
+                <data android:mimeType="image/vnd.dwf" />
             </intent-filter>
         </activity>
     </application>
