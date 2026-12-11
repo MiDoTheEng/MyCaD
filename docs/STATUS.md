@@ -7,9 +7,9 @@ Status categories: **Tested** = implemented and covered by automated tests ·
 A button existing does not make a feature done. Ribbon tabs for future modules show a notice
 instead of fake tools.
 
-Last update: v0.5.0 — DWG opening (LibreDWG), real-drawing DXF import (blocks, MTEXT, hatches…), compact tablet layout.
+Last update: v0.6.0 — save as DWG (AutoCAD 2000 format), AutoCAD 2000 DXF writer.
 
-## CAD engine (`cad-core`, 71 JUnit tests in total)
+## CAD engine (`cad-core`, 73 JUnit tests in total)
 
 | Feature | Status | Notes |
 |---|---|---|
@@ -69,7 +69,8 @@ Last update: v0.5.0 — DWG opening (LibreDWG), real-drawing DXF import (blocks,
 | Password-protected DWF | Blocked | Reported as protected |
 | DWF raster images, 3D DWF | Not yet | Counted in the report |
 | DWG open (R13 … 2018+) via bundled LibreDWG dwg2dxf, converted on the tablet, offline | Impl. | Converter verified on LibreDWG's sample DWGs (desktop build); Android binaries built in CI — **not yet run on the tablet**. GPL — see THIRD_PARTY.md |
-| DWG save | Not yet | Save writes DXF (+ .mycad); LibreDWG can only write r2000 DWG |
+| DWG save (AutoCAD 2000 format) via LibreDWG dxf2dwg, with MyCaD patch for TEXT rotation | Impl. | DXF→DWG→DXF round trip verified exact on 4 sample drawings (desktop); **not yet opened in real AutoCAD** and not yet run on the tablet. Blocks/dims/clouds are written as lines+text |
+| DXF export in AutoCAD 2000 format (true colours, lineweights) | Tested | R12 writer kept for compatibility tests |
 | PDF export (A4–A0, extents or view, white paper, plot-scale footer) | Impl. | Needs device testing |
 | PDF import/underlay, SVG, PNG/JPG references | Not yet | |
 
@@ -104,7 +105,7 @@ Last update: v0.5.0 — DWG opening (LibreDWG), real-drawing DXF import (blocks,
 
 ## Tests executed
 
-* `cad-core`: 71 JUnit tests — geometry, snapping, commands, undo/redo, spatial index, layers,
+* `cad-core`: 73 JUnit tests — geometry, snapping, commands, undo/redo, spatial index, layers,
   units, native format, DXF read/write, DWF 6 / DWFx / classic DWF import (synthetic files built
   from the published formats), review commands. All passing locally (JDK) and in GitHub Actions.
 * Real-file check: the user's `a-rcp1.dwf` (DWF V00.24, WHIP LZ compressed) is correctly detected
