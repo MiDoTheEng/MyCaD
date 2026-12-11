@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Cross-compiles LibreDWG's dwg2dxf for Android and installs it as
-# app/src/main/jniLibs/<abi>/libdwg2dxf.so (an executable packaged like a library so Android
+# Cross-compiles LibreDWG's dwg2dxf and dxf2dwg for Android and installs them as
+# app/src/main/jniLibs/<abi>/libdwg2dxf.so and libdxf2dwg.so (an executable packaged like a library so Android
 # extracts it to the app's native library folder, where it may be executed).
 # LibreDWG is GPL-3.0-or-later: https://www.gnu.org/software/libredwg/
 set -euo pipefail
@@ -19,6 +19,8 @@ cd "$WORK"
 if [ ! -d "libredwg-$VERSION" ]; then
   curl -sSL -o libredwg.tar.xz "https://github.com/LibreDWG/libredwg/releases/download/$VERSION/libredwg-$VERSION.tar.xz"
   tar xf libredwg.tar.xz
+  # MyCaD fix: TEXT dataflags were inverted in DXF import (rotation/width lost in DWG)
+  (cd "libredwg-$VERSION" && patch -p1 < "$ROOT/scripts/libredwg-text-dataflags.patch")
 fi
 
 build_abi() {
@@ -31,10 +33,11 @@ build_abi() {
       --disable-python --disable-dependency-tracking --enable-release --disable-json --disable-werror --disable-Werror --enable-compile-warnings=no -q \
       || { cat config.log | tail -80; exit 1; }
   make -j"$(nproc)" -C src >/dev/null
-  make -j"$(nproc)" -C programs dwg2dxf >/dev/null
+  make -j"$(nproc)" -C programs dwg2dxf dxf2dwg >/dev/null
   mkdir -p "$OUT/$abi"
   "$STRIP" -o "$OUT/$abi/libdwg2dxf.so" programs/dwg2dxf
-  ls -la "$OUT/$abi/libdwg2dxf.so"
+  "$STRIP" -o "$OUT/$abi/libdxf2dwg.so" programs/dxf2dwg
+  ls -la "$OUT/$abi/"
   cd "$WORK"
 }
 

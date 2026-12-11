@@ -35,6 +35,7 @@ import com.mycad.core.dwf.DwfFile;
 import com.mycad.core.geom.BBox;
 import com.mycad.core.io.DxfReader;
 import com.mycad.core.io.DxfWriter;
+import com.mycad.core.io.DxfWriter2000;
 import com.mycad.core.io.Json;
 import com.mycad.core.io.ProjectFile;
 import com.mycad.core.model.Drawing;
@@ -454,11 +455,11 @@ public class MainActivity extends Activity implements CadView.Host, CommandProce
                 break;
             case "File":
                 group("Drawing", Ui.iconButton(this, "New", "NEW", false, v -> newDrawing()), Ui.iconButton(this, "Open", "OPEN", false, v -> openDialog()),
-                        Ui.iconButton(this, "Save", "SAVE", false, v -> save(cur, false)), Ui.iconButton(this, "Save As", "SAVE", false, v -> save(cur, true)),
+                        Ui.iconButton(this, "Save", "SAVE", false, v -> save(cur, false)), Ui.iconButton(this, "Save As / DWG", "SAVE", false, v -> save(cur, true)),
                         Ui.button(this, "Close", v -> closeDoc(cur)));
                 group("Open from tablet", Ui.iconButton(this, "DXF / DWF / DWFx / MyCaD", "OPEN", false, v -> pickFile()));
                 group("Export copy", Ui.iconButton(this, "DXF", "SAVE", false, v -> exportDxf()), Ui.iconButton(this, "PDF", "PDF", false, v -> exportPdf()));
-                info("Where files are saved", "Save → " + Storage.SHOWN_PATH + "\nname.dxf (opens in AutoCAD) + name.mycad (MyCaD full data)");
+                info("Where files are saved", "Save → " + Storage.SHOWN_PATH + "\nname.dxf + name.dwg (AutoCAD) + name.mycad (MyCaD full data)");
                 group("Settings", Ui.button(this, "Units", v -> unitsDialog()), Ui.button(this, "Grid spacing", v -> gridDialog()));
                 break;
             default: break;
@@ -1027,17 +1028,31 @@ public class MainActivity extends Activity implements CadView.Host, CommandProce
     // =================================================================== save / open
     private static String cleanName(String n) { return n.trim().replaceAll("[^\\p{L}\\p{N} ._-]", "").replaceAll("(?i)\\.(mycad|dxf)$", ""); }
 
+    private boolean saveDwgPref() { return getSharedPreferences("mycad", MODE_PRIVATE).getBoolean("saveDwg", true); }
+    private void setSaveDwgPref(boolean v) { getSharedPreferences("mycad", MODE_PRIVATE).edit().putBoolean("saveDwg", v).apply(); }
+
     /** Saves a doc; returns true when written synchronously (a name prompt returns false). */
     private boolean save(Doc d, boolean saveAs) {
         if (d.uri == null || saveAs) {
+            LinearLayout box = Ui.column(this);
+            box.setPadding(Ui.dp(this, 20), Ui.dp(this, 8), Ui.dp(this, 20), 0);
             EditText ed = new EditText(this);
             ed.setSingleLine(true);
             ed.setText(d.name);
+            box.addView(ed);
+            android.widget.CheckBox dwg = new android.widget.CheckBox(this);
+            dwg.setText("Also save as DWG (AutoCAD 2000 format)");
+            dwg.setChecked(saveDwgPref() && DwgConverter.canWrite(this));
+            dwg.setEnabled(DwgConverter.canWrite(this));
+            box.addView(dwg);
+            TextView where = Ui.label(this, "Saved in " + Storage.SHOWN_PATH + ": name.dxf + name.mycad" , 12, Ui.TEXT_DIM);
+            box.addView(where);
             new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                    .setTitle("Save to " + Storage.SHOWN_PATH).setView(ed)
+                    .setTitle("Save drawing").setView(box)
                     .setPositiveButton("Save", (dlg, w) -> {
                         String n = cleanName(ed.getText().toString());
                         if (n.isEmpty()) return;
+                        setSaveDwgPref(dwg.isChecked());
                         d.name = n;
                         writeDoc(d);
                     })
@@ -1047,18 +1062,31 @@ public class MainActivity extends Activity implements CadView.Host, CommandProce
         return writeDoc(d);
     }
 
-    /** Writes name.dxf (for AutoCAD and other CAD apps) and name.mycad (full MyCaD data). */
+    /** Writes name.dxf (AutoCAD 2000 DXF), name.mycad (full MyCaD data) and, if chosen, name.dwg. */
     private boolean writeDoc(Doc d) {
         try {
-            DxfWriter.Result dxf = DxfWriter.write(d.drawing());
-            Storage.write(this, d.name + ".dxf", dxf.dxf.getBytes(StandardCharsets.UTF_8));
+            DxfWriter2000.Result dxf = DxfWriter2000.write(d.drawing());
+            byte[] dxfBytes = dxf.dxf.getBytes(StandardCharsets.UTF_8);
+            Storage.write(this, d.name + ".dxf", dxfBytes);
             d.uri = Storage.write(this, d.name + ".mycad", ProjectFile.save(d.drawing()).getBytes(StandardCharsets.UTF_8));
             d.savedRevision = d.drawing().revision();
-            d.proc.say("Saved to " + Storage.SHOWN_PATH + "/" + d.name + ".dxf  (+ " + d.name + ".mycad)");
+            d.proc.say("Saved to " + Storage.SHOWN_PATH + "/" + d.name + ".dxf  (+ .mycad)");
             toast("Saved: " + Storage.SHOWN_PATH + "/" + d.name + ".dxf");
             shownRev = -1;
             afterAction();
             autosaveNow();
+            if (saveDwgPref() && DwgConverter.canWrite(this)) {
+                String name = d.name;
+                io.execute(() -> {
+                    try {
+                        byte[] dwg = DwgConverter.fromDxf(this, dxfBytes);
+                        Storage.write(this, name + ".dwg", dwg);
+                        runOnUiThread(() -> { d.proc.say("DWG saved: " + Storage.SHOWN_PATH + "/" + name + ".dwg (AutoCAD 2000 format)"); toast("DWG saved: " + name + ".dwg"); afterAction(); });
+                    } catch (Exception e) {
+                        runOnUiThread(() -> alert("DWG could not be saved", "The DXF and MyCaD files were saved; only the DWG failed.\n\n" + e.getMessage()));
+                    }
+                });
+            }
             return true;
         } catch (Exception e) {
             alert("Save failed", String.valueOf(e.getMessage()));
@@ -1348,7 +1376,7 @@ public class MainActivity extends Activity implements CadView.Host, CommandProce
     }
 
     private void writeDxf(Uri uri) {
-        DxfWriter.Result r = DxfWriter.write(cur.drawing());
+        DxfWriter2000.Result r = DxfWriter2000.write(cur.drawing());
         io.execute(() -> {
             try (OutputStream o = getContentResolver().openOutputStream(uri, "wt")) {
                 if (o == null) throw new IOException("Cannot write the file.");
